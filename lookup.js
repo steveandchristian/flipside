@@ -51,7 +51,22 @@ async function versions(song,artist){const m=new Map,mine=plain(artist);for(cons
   if(!x.plainLyrics||plain(bare(name(x)))!==plain(bare(song))||plain(x.artistName)===mine||/^various/i.test(x.artistName))continue;
   const k=x.artistName.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(' ').filter(w=>w!=='the'&&w!=='and').sort().join(' '),v=m.get(k);if(v)v.n++;else m.set(k,{artist:x.artistName,text:x.plainLyrics,n:1})}
  return[...m.values()].sort((a,b)=>b.n-a.n).slice(0,4)}
-window.lookup={copy,lyrics,known,versions,
+// The artist's Wikipedia page. MusicBrainz says exactly who made the album, and Wikidata knows which page goes with that MusicBrainz artist,
+// so nothing is guessed from the name. '' means there is no sure answer, and it throws when a database can't be reached.
+const WIKI='disc-wiki',wikis=()=>{try{return JSON.parse(localStorage[WIKI]||'{}')}catch{return{}}};
+const alike=(a,b)=>{const words=s=>String(s||'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').split(/[^\p{L}\p{N}]+/u).filter(w=>w&&!['the','and','his','her'].includes(w)),x=words(a),y=words(b);return x.length>0&&y.length>0&&(x.every(w=>y.includes(w))||y.every(w=>x.includes(w)))};
+const wikiKnown=a=>{const e=wikis()[a.id];return e&&e.artist===a.artist&&(e.url||Date.now()-e.t<MONTH)?e:null};
+const wikidata=async(q,again=true)=>{const c=new AbortController,h=setTimeout(()=>c.abort(),12000);try{const r=await fetch('https://www.wikidata.org/w/api.php?'+new URLSearchParams({format:'json',origin:'*',...q}),{signal:c.signal});if(r.status===429&&again){clearTimeout(h);await new Promise(ok=>setTimeout(ok,Math.min(30,+r.headers.get('retry-after')||10)*1000));return await wikidata(q,false)}if(!r.ok)throw Error('wikidata '+r.status);const j=await r.json();if(j.error)throw Error('wikidata');return j}finally{clearTimeout(h)}};
+async function wiki(a){const had=wikiKnown(a);if(had)return had;
+ let credit;if(a.mbid)credit=(await get('release/'+encodeURIComponent(a.mbid)+'?inc=artist-credits',3))['artist-credit'];
+ else credit=((await get('release/?limit=10&query='+encodeURIComponent('release:'+q(a.title)+' AND artist:'+q(a.artist)),3)).releases||[]).find(r=>plain(r.title)===plain(a.title)&&alike(who(r),a.artist))?.['artist-credit'];
+ const one=credit?.[0]?.artist,out={artist:a.artist,name:'',url:'',t:Date.now()};
+ if(one?.id&&alike(credit[0].name||one.name,a.artist)){
+  const item=(await wikidata({action:'query',list:'search',srsearch:'haswbstatement:P434='+one.id,srlimit:2})).query?.search?.[0]?.title;
+  const url=item&&(await wikidata({action:'wbgetentities',ids:item,props:'sitelinks/urls',sitefilter:'enwiki'})).entities?.[item]?.sitelinks?.enwiki?.url;
+  if(/^https:\/\/en\.wikipedia\.org\/wiki\//.test(url||''))Object.assign(out,{name:one.name,url})}
+ try{localStorage[WIKI]=JSON.stringify({...wikis(),[a.id]:out})}catch{}return out}
+window.lookup={copy,wiki,wikiKnown,lyrics,known,versions,
  // for albums saved before the two years were kept apart
  async years(a){const r=await get('release/'+encodeURIComponent(a.mbid)+'?inc=release-groups',2);return{pressed:yr(r.date),year:await first(r,a.title,a.artist)}},
  // the same code may be stored as 12 digits (UPC) or 13 with a leading zero (EAN)
