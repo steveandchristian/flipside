@@ -40,9 +40,9 @@ function render(){
  $('#count').textContent=ui.list==='want'?`${all.length} wanted`:`${n('LP')} record${n('LP')===1?'':'s'}, ${n('CD')} CD${n('CD')===1?'':'s'}`;
  document.body.classList.toggle('backs',ui.backs);$('#turn').setAttribute('aria-pressed',ui.backs);$('#turn').textContent=ui.backs?'Show fronts':'Show backs';
  for(const s of['fmt','view'])$$(`#${s} button`).forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===ui[s]));$$('nav [data-list]').forEach(b=>b.setAttribute('aria-current',b.dataset.list===ui.list));$('#sort').value=ui.sort;$('#group').value=ui.group;
- keepUi();onScroll=null;foot();$('#az').innerHTML='';$('#az').className=ui.view==='crate'?'across':'';$('.pick:has(#group)').hidden=ui.view==='crate';
+ keepUi();onScroll=null;foot();$('#az').innerHTML='';$('#az').style.display='';document.body.classList.toggle('crate-on',ui.view==='crate'&&l.length>0);$('#az').className=ui.view==='crate'?'across':'';$('.pick:has(#group)').hidden=ui.view==='crate';
  if(!l.length){flood(document.documentElement);m.innerHTML=`<div class="none"><h2>${all.length?'Nothing matches':ui.list==='want'?'Nothing on the wishlist':'Your crate is empty'}</h2><p>${all.length?'Try fewer words, or switch back to all formats.':ui.list==='want'?'Add the albums you’re still hunting for.':'Scan a barcode or photograph a sleeve to add the first one.'}</p><button class="hot" id="none-go">${all.length?'Clear filters':'Add album'}</button></div>`;$('#none-go').onclick=()=>{if(all.length){ui.q=$('#q').value='';ui.fmt='';render()}else openAdd()};return}
- if(ui.view==='crate'){crate(l);letters(l);return}
+ if(ui.view==='crate'){crate(l);return}
  flood(document.documentElement);const cols=Math.max(3,Math.min(8,Math.floor(innerWidth/215))),idx=['artist','title'].includes(ui.sort)&&!ui.group&&l.length>9;let left=shown;const big=new Set(l.filter(a=>a.rating===5).slice(0,Math.floor(l.length/6)).map(a=>a.id));
  m.innerHTML=`<div class="${ui.view==='wall'?'':'pad'} ${idx?'idx':''}">`+groups(l).map(([g,x])=>{const cut=x.slice(0,Math.max(0,left));left-=cut.length;if(!cut.length)return'';
   const h=ui.group?`<div class="${ui.view==='wall'?'pad':''}" style="padding-bottom:0"><h3 class="sec">${esc(g||'Not set')} <small>${x.length}</small></h3></div>`:'';
@@ -58,6 +58,11 @@ $('#az').onclick=e=>{const id=e.target.dataset.to;if(!id)return;if(!$(`main [dat
 function crate(l){
  const m=$('#main');m.innerHTML=`<section class="crate"><ul tabindex="0" aria-label="Flip through albums">${l.map(a=>`<li><button data-crate="${esc(a.id)}" data-id="${esc(a.id)}" aria-label="${label(a)}">${cover(a,1)}</button></li>`).join('')}</ul><div class="now" aria-live="polite"></div></section>`;
  const ul=m.querySelector('ul'),li=[...ul.children],now=m.querySelector('.now');let at=-1,tick=0;
+ // size the sleeves so title, buttons and letters always clear the bottom bar, whatever the screen or text size
+ const fit=()=>{const keep=now.innerHTML,az=$('#az'),nav=$('nav'),fixed=getComputedStyle(nav).position==='fixed';ul.style.setProperty('--fit','100px');
+  now.style.minHeight='';now.innerHTML='<h2>A<br>B</h2><p>C</p><div class="row"><button class="line">D</button></div>';const text=now.offsetHeight;now.innerHTML=keep;now.style.minHeight=text+'px';
+  az.style.display='';const letters=az.innerHTML?az.offsetHeight:0,free=(fixed?nav.getBoundingClientRect().top-10:innerHeight)-(ul.getBoundingClientRect().top+scrollY)-(ul.offsetHeight-li[0].offsetHeight-38)-text,wide=Math.min(innerWidth*.68,520);
+  const show=letters&&free-letters>=Math.min(200,wide);if(!show)az.style.display='none';ul.style.setProperty('--fit',Math.max(130,Math.min(wide,free-(show?letters:0)))+'px')};
  const go=i=>li[Math.max(0,Math.min(li.length-1,i))].scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
  function show(i){if(i===at)return;li[at]?.classList.remove('on','over');at=i;const a=l[i];current=a.id;ui.at=a.id;keepUi();li[i].classList.add('on');flood(document.documentElement,a);
   now.innerHTML=`<h2>${esc(a.title)}</h2><p>${esc([a.artist,a.year,FMT[a.format]].filter(Boolean).join(', '))}</p><div class="row"><button class="line" id="prev" aria-label="Previous album">←</button><button class="line" id="crate-flip">Turn over</button><button class="hot" id="crate-open">Open</button><button class="line" id="next" aria-label="Next album">→</button></div>`;
@@ -65,7 +70,7 @@ function crate(l){
  const place=()=>{tick=0;const w=li[0].offsetWidth,x=ul.scrollLeft/w;li.forEach((e,i)=>{const d=i-x;if(Math.abs(d)<5){const c=Math.max(-1.6,Math.min(1.6,d));e.style.setProperty('--d',c.toFixed(3));e.style.setProperty('--a',Math.abs(c).toFixed(3));e.style.setProperty('--z',Math.round(Math.abs(d)*4))}});show(Math.max(0,Math.min(li.length-1,Math.round(x))))};
  ul.onscroll=()=>{tick||=requestAnimationFrame(place)};ul.onkeydown=e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();go(at+k)}};
  ul.onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=li.indexOf(b.parentNode);i===at?open(l[i].id):go(i)};
- const start=l.findIndex(a=>a.id===ui.at);ul.scrollLeft=(start<0?Math.min(2,l.length-1):start)*li[0].offsetWidth;place();onScroll=place}
+ letters(l);fit();const start=l.findIndex(a=>a.id===ui.at);ul.scrollLeft=(start<0?Math.min(2,l.length-1):start)*li[0].offsetWidth;place();onScroll=()=>{fit();ul.scrollLeft=at*li[0].offsetWidth;place()}}
 $('#main').onclick=e=>{const b=e.target.closest('[data-id]');if(b&&!b.dataset.crate)open(b.dataset.id)};
 /* one album */
 const open=id=>{location.hash='album-'+id};
@@ -143,14 +148,15 @@ function settings(){page('Sync settings',store.connected()?`<p>Albums and photos
  if(store.connected()){$('#k-now').onclick=()=>{closeSheet();store.sync()};$('#k-off').onclick=async()=>{await store.disconnect();closeSheet()}}
  else $('#k').onsubmit=async e=>{e.preventDefault();$('#k-msg').textContent='Checking…';try{await store.connect($('#k-repo').value,$('#k-key').value);closeSheet();toast('Connected')}catch(x){$('#k-msg').textContent=SAY[x.code]||'That didn’t work.'}}}
 /* controls */
-$('#filt').onclick=()=>$('#filt').setAttribute('aria-expanded',$('.tools').classList.toggle('open'));
+$('#filt').onclick=()=>$('#filt').setAttribute('aria-expanded',$('.tools').classList.toggle('open')),onScroll?.();
 $('#q').oninput=e=>{ui.q=e.target.value;shown=LIMIT;render()};
 for(const s of['fmt','view'])$('#'+s).onclick=e=>{const b=e.target.closest('button');if(b){ui[s]=b.dataset.v;shown=LIMIT;render()}};
 $('#sort').onchange=e=>{ui.sort=e.target.value;render()};$('#group').onchange=e=>{ui.group=e.target.value;render()};
 $('#turn').onclick=()=>{ui.backs=!ui.backs;document.body.classList.toggle('backs',ui.backs);$('#turn').setAttribute('aria-pressed',ui.backs);$('#turn').textContent=ui.backs?'Show fronts':'Show backs';keepUi()};
 $$('nav [data-list]').forEach(b=>b.onclick=()=>{ui.list=b.dataset.list;render();scrollTo(0,0)});$('#add').onclick=openAdd;$('#home').onclick=()=>{ui.view='crate';ui.list='own';ui.q=$('#q').value='';ui.fmt='';render()};
-let rw=innerWidth,rt;addEventListener('resize',()=>{if(innerWidth===rw)return;rw=innerWidth;clearTimeout(rt);rt=setTimeout(render,120)});
-const boot=async data=>{await store.start(()=>{render();if($('#album').open&&!sheet.open)route()},()=>foot());render();route();if(data?.draft)form(data.draft)};
+// a height change is refitted too, except while the keyboard is up
+let rw=innerWidth,rt;addEventListener('resize',()=>{if(innerWidth===rw){if(document.activeElement!==$('#q'))onScroll?.();return}rw=innerWidth;clearTimeout(rt);rt=setTimeout(render,120)});
+const boot=async data=>{document.fonts?.ready.then(()=>onScroll?.());await store.start(()=>{render();if($('#album').open&&!sheet.open)route()},()=>foot());render();route();if(data?.draft)form(data.draft)};
 window.claude?.hot?.snapshot?.(()=>({draft:draft?.()||null}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 if(!PREVIEW&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
