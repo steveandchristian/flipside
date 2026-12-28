@@ -33,14 +33,25 @@ const plain=s=>String(s||'').toLowerCase().replace(/\s[([].*$/,'').replace(/^the
 async function first(r,title,artist){const y=yr(r?.['release-group']?.['first-release-date']);if(y)return y;const p=yr(r?.date),l=fromApple(await apple('search?entity=album&limit=10&term='+encodeURIComponent((title+' '+artist).trim()))).filter(x=>x.year&&(!p||x.year<=p)&&plain(x.title)===plain(title)&&plain(x.artist)===plain(artist)).map(x=>x.year);return l.length?Math.min(...l):''}
 // Song words come from LRCLIB, a free database that volunteers fill in. They are shown, never saved with the collection.
 const words=new Map;
+const name=x=>String(x.trackName||'').split('\x1f')[0],bare=s=>s.replace(/\s+[([].*$|\s+-\s+.*$/,'').trim();
+async function lrc(o,tries=2){const c=new AbortController,h=setTimeout(()=>c.abort(),12000);let r;
+ try{r=await fetch('https://lrclib.net/api/search?'+new URLSearchParams(o),{signal:c.signal});if(r.ok)return await r.json()}catch(e){if(tries<2)throw e}finally{clearTimeout(h)}
+ if(tries<2)throw Error('lyrics');await new Promise(ok=>setTimeout(ok,1200));return lrc(o,tries-1)}
+// What was found for each song, so that opening an album again doesn't ask again. A song that wasn't there is asked for again after a month.
+const MONTH=2592e6,KEY='disc-lyrics';let seen={};try{seen=JSON.parse(localStorage[KEY]||'{}')}catch{}
+const note=(k,v)=>{seen[k]=[v,Date.now()];try{localStorage[KEY]=JSON.stringify(seen)}catch{}},key=(song,artist)=>plain(song)+'|'+plain(artist);
+const known=(song,artist)=>{const e=seen[key(song,artist)];return e&&(e[0]!=='none'||Date.now()-e[1]<MONTH)?e[0]:''};
 async function lyrics(song,artist,album){const k=[song,artist,album].join('|');if(words.has(k))return words.get(k);
- const ask=async(t,tries=2)=>{const c=new AbortController,h=setTimeout(()=>c.abort(),12000);let r;try{r=await fetch('https://lrclib.net/api/search?'+new URLSearchParams({track_name:t,artist_name:artist}),{signal:c.signal});if(r.ok)return await r.json()}catch(e){if(tries<2)throw e}finally{clearTimeout(h)}
-  if(tries<2)throw Error('lyrics');await new Promise(ok=>setTimeout(ok,1200));return ask(t,tries-1)};
- const mine=plain(artist),near=x=>{const a=plain(x.artistName);return a&&mine&&(a.includes(mine)||mine.includes(a))},short=song.replace(/\s+[([].*$|\s+-\s+.*$/,'').trim();
- const pick=l=>l.filter(x=>near(x)&&(x.plainLyrics||x.instrumental)&&plain(x.trackName.replace(/\s+-\s+.*$/,''))===plain(short)).map((x,i)=>[(plain(x.trackName)===plain(song)?1:0)+(plain(x.albumName)===plain(album)?2:0)+(x.plainLyrics?4:0),i,x]).sort((a,b)=>b[0]-a[0]||a[1]-b[1])[0]?.[2];
+ const mine=plain(artist),near=x=>{const a=plain(x.artistName);return a&&mine&&(a.includes(mine)||mine.includes(a))},short=bare(song),ask=t=>lrc({track_name:t,artist_name:artist});
+ const pick=l=>l.filter(x=>near(x)&&(x.plainLyrics||x.instrumental)&&plain(bare(name(x)))===plain(short)).map((x,i)=>[(plain(name(x))===plain(song)?1:0)+(plain(x.albumName)===plain(album)?2:0)+(x.plainLyrics?4:0),i,x]).sort((a,b)=>b[0]-a[0]||a[1]-b[1])[0]?.[2];
  let x=pick(await ask(song));if(!x&&short&&short!==song)x=pick(await ask(short));
- const out=x?{text:x.plainLyrics||'',instrumental:!x.plainLyrics}:null;words.set(k,out);return out}
-window.lookup={copy,lyrics,
+ const out=x?{text:x.plainLyrics||'',instrumental:!x.plainLyrics}:null;words.set(k,out);note(key(song,artist),!out?'none':out.text?'words':'instrumental');return out}
+// The same title by other artists, the one with the most entries first. It can still be a different song that shares the title.
+async function versions(song,artist){const m=new Map,mine=plain(artist);for(const x of await lrc({track_name:bare(song)||song})){
+  if(!x.plainLyrics||plain(bare(name(x)))!==plain(bare(song))||plain(x.artistName)===mine||/^various/i.test(x.artistName))continue;
+  const k=x.artistName.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(' ').filter(w=>w!=='the'&&w!=='and').sort().join(' '),v=m.get(k);if(v)v.n++;else m.set(k,{artist:x.artistName,text:x.plainLyrics,n:1})}
+ return[...m.values()].sort((a,b)=>b.n-a.n).slice(0,4)}
+window.lookup={copy,lyrics,known,versions,
  // for albums saved before the two years were kept apart
  async years(a){const r=await get('release/'+encodeURIComponent(a.mbid)+'?inc=release-groups',2);return{pressed:yr(r.date),year:await first(r,a.title,a.artist)}},
  // the same code may be stored as 12 digits (UPC) or 13 with a leading zero (EAN)

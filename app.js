@@ -100,10 +100,10 @@ function album(a){const d=$('#album');flood(d,a);
  d.innerHTML=`<div class="bar"><button class="line" id="a-close">Close</button><span class="row">${a.list==='want'?'<button class="hot" id="a-got">Got it</button>':''}<button class="line" id="a-edit">Edit</button></span></div>
  <div class="two"><div><div class="hero"><button id="a-flip" aria-label="Turn over">${cover(a,1)}</button></div><div class="sides">${['front','back'].map(s=>`<button data-side="${s}"><img src="${esc(art(a,s))}" alt=""><span>${has(a,s)?s==='front'?'Front':'Back':`Add ${s}`}</span></button>`).join('')}</div></div>
  <div><h2>${esc(a.title)}</h2><p class="by">${esc(a.artist)}</p>${a.list==='own'?`<div class="stars" role="group" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button data-star="${n}" aria-label="${n} of 5" aria-pressed="${a.rating>=n}">${a.rating>=n?'★':'☆'}</button>`).join('')}</div>`:''}
- <dl>${facts.map(f=>`<div><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>${a.tracks?.length?`<ol>${a.tracks.map((t,i)=>`<li><button data-song="${i}" aria-label="Lyrics for ${esc(t)}">${esc(t)}</button></li>`).join('')}</ol>`:''}${a.notes?`<p>${esc(a.notes)}</p>`:''}</div></div>`;
+ <dl>${facts.map(f=>`<div><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>${a.tracks?.length?`<ol>${a.tracks.map((t,i)=>`<li><button data-song="${i}" ><span>${esc(t)}</span><i>${tail(a,t)}</i></button></li>`).join('')}</ol>`:''}${a.notes?`<p>${esc(a.notes)}</p>`:''}</div></div>`;
  const hero=d.querySelector('.hero'),mark=()=>{const back=hero.classList.contains('over')!==ui.backs;d.querySelectorAll('[data-side]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.side==='back')===back))};mark();
  $('#a-flip').onclick=()=>{hero.classList.toggle('over');mark()};d.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{if(!has(a,b.dataset.side))return form(a);hero.classList.toggle('over',(b.dataset.side==='back')!==ui.backs);mark()});
- $('#a-close').onclick=shut;$('#a-edit').onclick=()=>form(a);
+ checkSongs(a);$('#a-close').onclick=shut;$('#a-edit').onclick=()=>form(a);
  if($('#a-got'))$('#a-got').onclick=async()=>{const n={...a,list:'own',added:Date.now()};await store.put(n);album(n);toast('Moved to the collection')};
  d.querySelectorAll('[data-song]').forEach(b=>b.onclick=()=>songPage(a,+b.dataset.song));
  d.querySelectorAll('[data-star]').forEach(b=>b.onclick=async()=>{const v=+b.dataset.star,n={...a,rating:a.rating===v?0:v};await store.put(n);album(n)})}
@@ -212,11 +212,20 @@ async function splitYears(){if(dating||PREVIEW||!navigator.onLine)return;dating=
   const a=store.get(id);if(!a||'pressed'in a)continue;if(busy()){tried.delete(id);break}
   const n=!a.year||+a.year===y.pressed?y:{pressed:+a.year===y.year?y.pressed:''};await store.put({...a,...n});hit=true}}
  finally{dating=false}if(hit&&!sheet.open){render();if($('#album').open)route()}}
-async function songPage(a,i){const t=a.tracks[i],web='https://www.google.com/search?q='+encodeURIComponent(`${t} ${a.artist} lyrics`),
- draw=h=>{page(esc(t),`<p class="by">${esc(a.artist)}</p>${h}<div class="row gap">${i?'<button class="line" id="l-prev">Previous song</button>':''}${i<a.tracks.length-1?'<button class="line" id="l-next">Next song</button>':''}</div>`);if(i)$('#l-prev').onclick=()=>songPage(a,i-1);if($('#l-next'))$('#l-next').onclick=()=>songPage(a,i+1)};
- draw('<p class="msg" role="status">Finding the lyrics…</p>');const me=job;let w,bad;try{w=await lookup.lyrics(t,a.artist,a.title)}catch{bad=1}if(me!==job)return;
- draw(w?.text?`<div class="words">${esc(w.text)}</div><p class="msg">From LRCLIB, which volunteers fill in, so a line may be off.</p>`:w?'<p class="msg">This one is listed as an instrumental.</p>':`<p class="msg">${bad?'Couldn’t reach the lyrics database. Check the connection and try again.':'The lyrics database doesn’t have this song.'}</p>${bad?'<button class="hot" id="l-again">Try again</button> ':''}<a class="line" href="${web}" target="_blank" rel="noopener">Search the web</a>`);
- if($('#l-again'))$('#l-again').onclick=()=>songPage(a,i)}
+const TAIL={none:'Not found',instrumental:'Instrumental'},tail=(a,t)=>TAIL[lookup.known(t,a.artist)]||'Lyrics';
+// Looks for each song's words while the album is open, one at a time, so the list can say which ones are missing
+let checking=0;async function checkSongs(a){const me=++checking,d=$('#album');if(PREVIEW||a.sample)return;
+ for(const t of a.tracks||[]){if(lookup.known(t,a.artist))continue;if(me!==checking||!d.open||!navigator.onLine)return;
+  try{await lookup.lyrics(t,a.artist,a.title)}catch{return}if(me===checking&&d.open)d.querySelectorAll('[data-song]').forEach(b=>b.querySelector('i').textContent=tail(a,a.tracks[b.dataset.song]))}}
+async function songPage(a,i){const t=a.tracks[i],web='https://www.google.com/search?q='+encodeURIComponent(`${t} ${a.artist} lyrics`),link=`<a class="line" href="${web}" target="_blank" rel="noopener">Search the web</a>`,FROM='<p class="msg">From LRCLIB, which volunteers fill in, so a line may be off.</p>',
+ draw=h=>{page(esc(t),`<p class="by">${esc(a.artist)}</p>${h}<div class="row gap">${i?'<button class="line" id="l-prev">Previous song</button>':''}${i<a.tracks.length-1?'<button class="line" id="l-next">Next song</button>':''}</div>`);if(i)$('#l-prev').onclick=()=>songPage(a,i-1);if($('#l-next'))$('#l-next').onclick=()=>songPage(a,i+1);if($('#l-again'))$('#l-again').onclick=()=>songPage(a,i)};
+ draw('<p class="msg" role="status">Finding the lyrics…</p>');let me=job,w;const lost=()=>draw(`<p class="msg">Couldn’t reach the lyrics database. Check the connection and try again.</p><div class="row"><button class="hot" id="l-again">Try again</button>${link}</div>`);
+ try{w=await lookup.lyrics(t,a.artist,a.title)}catch{if(me===job)lost();return}
+ document.querySelectorAll(`#album [data-song="${i}"] i`).forEach(e=>e.textContent=tail(a,t));if(me!==job)return;
+ if(w)return draw(w.text?`<div class="words">${esc(w.text)}</div>${FROM}`:`<p class="msg">This one is listed as an instrumental.</p>${link}`);
+ draw('<p class="msg" role="status">Not found for this artist. Looking for other versions…</p>');me=job;let l;try{l=await lookup.versions(t,a.artist)}catch{if(me===job)lost();return}if(me!==job)return;
+ const list=()=>{draw(l.length?`<p class="msg">Not found for this artist. These artists have a song with the same title. It’s usually the same song, but not always.</p><div class="vers">${l.map((v,n)=>`<button data-v="${n}">${esc(v.artist)}</button>`).join('')}</div>${link}`:`<p class="msg">Not found for this artist or any other.</p>${link}`);
+  sheet.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=l[b.dataset.v];draw(`<p class="msg">These are the lyrics from the version by <b>${esc(v.artist)}</b>.</p><div class="words">${esc(v.text)}</div>${FROM}<button class="line" id="l-vers">Other versions</button>`);$('#l-vers').onclick=list})};list()}
 const boot=async data=>{document.fonts?.ready.then(()=>onScroll?.());await store.start(()=>{render();if($('#album').open&&!sheet.open)route()},s=>{foot();if(s.code==='ok')splitYears()});render();route();splitYears();if(data?.draft)form(data.draft)};
 window.claude?.hot?.snapshot?.(()=>({draft:draft?.()||null}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
