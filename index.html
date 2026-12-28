@@ -9,13 +9,13 @@
 <link rel="stylesheet" href="app.css"></head><body>
 <header>
  <div class="top"><h1><button id="home" aria-label="Flipside, back to the crate"><i></i><span>Flipside</span></button></h1><p id="count"></p>
-  <nav aria-label="Lists"><button id="nav-own" data-list="own">Collection</button><button id="nav-want" data-list="want">Wishlist</button><button id="add" class="hot">Add album</button></nav></div>
+  <nav aria-label="Lists"><div class="lists"><button id="nav-own" data-list="own">Collection</button><button id="nav-want" data-list="want">Wishlist</button><button id="nav-all" data-list="all">All</button></div><button id="add" aria-label="Add album"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button></nav></div>
  <div class="tools"><input id="q" type="search" placeholder="Search artist, title, track, tag" aria-label="Search">
   <button id="filt" aria-expanded="false">Filter</button>
   <div class="seg" id="fmt" role="group" aria-label="Format"><button data-v="">All</button><button data-v="LP">Records</button><button data-v="CD">CDs</button></div>
   <div class="seg" id="view" role="group" aria-label="Layout"><button data-v="crate">Crate</button><button data-v="shelf">Shelf</button><button data-v="wall">Wall</button><button data-v="list">List</button></div>
   <label class="pick">Sort <select id="sort"><option value="artist">Artist</option><option value="title">Title</option><option value="year">Year</option><option value="rating">Rating</option><option value="added">Newest added</option></select></label>
-  <label class="pick">Group <select id="group"><option value="">None</option><option value="genre">Genre</option><option value="decade">Decade</option><option value="format">Format</option><option value="tags">Tag</option><option value="place">Where it lives</option></select></label>
+  <label class="pick">Group <select id="group"><option value="">None</option><option value="genre">Genre</option><option value="decade">Decade</option><option value="format">Format</option><option value="tags">Tag</option><option value="list">Owned or wanted</option><option value="place">Where it lives</option></select></label>
   <button id="turn" aria-pressed="false">Show backs</button></div>
 </header>
 <main id="main"></main>
@@ -23,6 +23,7 @@
 <footer id="foot"></footer>
 <dialog id="album" aria-label="Album"></dialog>
 <dialog id="sheet" aria-label="Add or edit"></dialog>
+<dialog id="pick" aria-label="Choose a cover"></dialog>
 <dialog id="crop" aria-label="Straighten photo"></dialog>
 <div id="toast" role="status"></div>
 <script src="samples.js"></script><script src="lib/quagga.min.js"></script><script src="store.js"></script><script src="lookup.js"></script><script src="photo.js"></script><script src="app.js"></script>

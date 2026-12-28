@@ -3,7 +3,7 @@ const NAME='Flipside'; // the one place to change the app's name, with the <titl
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt()};`);
 const PREVIEW=!!window.claude||/claude/.test(location.hostname);
 const ui={list:'own',fmt:'',view:'crate',sort:'artist',group:'',q:'',backs:false,at:''};
-try{Object.assign(ui,JSON.parse(localStorage.getItem('disc-ui')||'{}'),{q:''})}catch{}
+try{Object.assign(ui,JSON.parse(localStorage.getItem('disc-ui')||'{}'),{q:'',list:'own'})}catch{}
 const keepUi=()=>{try{localStorage.setItem('disc-ui',JSON.stringify(ui))}catch{}};
 const bare=s=>String(s||'').replace(/^(the|a|an)\s+/i,''),cmp=(a,b)=>bare(a).localeCompare(bare(b),undefined,{numeric:true,sensitivity:'base'}),norm=s=>bare(s).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu,'');
 const FMT={LP:'Record',CD:'CD'},CONDS=['Mint','Near mint','Very good plus','Very good','Good','Fair','Poor'];
@@ -19,8 +19,10 @@ function sleeve(a,side){const k=artKey(a,side);if(made[k])return made[k];const[b
  return made[k]='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="800" height="800">${v}</svg>`)}
 const art=(a,side)=>a[side]&&store.art(a[side])||(/^https:\/\/(coverartarchive\.org|[\w-]+\.mzstatic\.com)\//.test(a[side]||'')&&a[side])||(side==='front'&&a.sample&&window.SAMPLE_ART?.[a.id])||sleeve(a,side);
 const has=(a,side)=>!!(a[side]||a.sample);
-const cover=(a,disc)=>`<span class="cov ${a.format==='CD'?'cd':'lp'}" style="--lab:${esc((a.pal||[])[2]||'#ff4b2e')}">${disc?'<span class="disc"></span>':''}<span class="flip"><img src="${esc(art(a,'front'))}" alt="" loading="lazy"><img src="${esc(art(a,'back'))}" alt="" loading="lazy"></span></span>`;
-const label=a=>esc(`${a.title} by ${a.artist}, ${FMT[a.format]||a.format}`);
+// in the combined view a wanted album is a faded, empty sleeve with a label
+const wanted=a=>ui.list==='all'&&a.list==='want';
+const cover=(a,disc)=>`<span class="cov ${a.format==='CD'?'cd':'lp'}${wanted(a)?' want':''}" style="--lab:${esc((a.pal||[])[2]||'#ff4b2e')}">${disc&&!wanted(a)?'<span class="disc"></span>':''}<span class="flip"><img src="${esc(art(a,'front'))}" alt="" loading="lazy"><img src="${esc(art(a,'back'))}" alt="" loading="lazy"></span>${wanted(a)?'<span class="tag">Want</span>':''}</span>`;
+const label=a=>esc(`${a.title} by ${a.artist}, ${FMT[a.format]||a.format}${wanted(a)?', wanted':''}`);
 const lum=h=>{const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]},ratio=(a,b)=>{const[x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return(x+.05)/(y+.05)};
 /* takes the page colours for an album from its cover */
 async function palette(src){const i=new Image;await new Promise((ok,no)=>{i.onload=ok;i.onerror=no;i.src=src});const c=document.createElement('canvas');c.width=c.height=40;const g=c.getContext('2d');g.drawImage(i,0,0,40,40);const d=g.getImageData(0,0,40,40).data,b={};
@@ -29,15 +31,16 @@ async function palette(src){const i=new Image;await new Promise((ok,no)=>{i.onlo
  return{pal:[bg,ink,l.slice(0,10).find(h=>ratio(h,bg)>1.8&&h!==ink)||ink],flood:[bg,ink]}}
 const flood=(el,a)=>{const f=a?.flood;if(f){el.style.setProperty('--bg',f[0]);el.style.setProperty('--ink',f[1])}else{el.style.removeProperty('--bg');el.style.removeProperty('--ink')}};
 /* list building */
+const inList=a=>ui.list==='all'||a.list===ui.list;
 function picked(){const q=ui.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
- return store.all().filter(a=>a.list===ui.list&&(!ui.fmt||a.format===ui.fmt)&&q.every(w=>[a.title,a.artist,a.genre,a.year,a.label,a.catno,a.barcode,a.place,a.loan,a.notes,...(a.tags||[]),...(a.tracks||[])].join(' ').toLowerCase().includes(w)))
+ return store.all().filter(a=>inList(a)&&(!ui.fmt||a.format===ui.fmt)&&q.every(w=>[a.title,a.artist,a.genre,a.year,a.label,a.catno,a.barcode,a.place,a.loan,a.notes,...(a.tags||[]),...(a.tracks||[])].join(' ').toLowerCase().includes(w)))
  .sort((a,b)=>ui.sort==='year'?(a.year||9999)-(b.year||9999)||cmp(a.artist,b.artist):ui.sort==='rating'?(b.rating||0)-(a.rating||0)||cmp(a.artist,b.artist):ui.sort==='added'?b.added-a.added:cmp(a[ui.sort],b[ui.sort])||(a.year||0)-(b.year||0))}
-function groups(l){if(!ui.group)return[['',l]];const m=new Map;for(const a of l){const k=ui.group==='decade'?a.year?Math.floor(a.year/10)*10+'s':'':ui.group==='format'?FMT[a.format]+'s':a[ui.group];for(const x of Array.isArray(k)?k.length?k:['']:[k||''])m.set(x,[...(m.get(x)||[]),a])}
+function groups(l){if(!ui.group)return[['',l]];const m=new Map;for(const a of l){const k=ui.group==='decade'?a.year?Math.floor(a.year/10)*10+'s':'':ui.group==='list'?a.list==='want'?'Wanted':'Owned':ui.group==='format'?FMT[a.format]+'s':a[ui.group];for(const x of Array.isArray(k)?k.length?k:['']:[k||''])m.set(x,[...(m.get(x)||[]),a])}
  return[...m].sort((a,b)=>!a[0]-!b[0]||cmp(a[0],b[0]))}
 const LIMIT=240;let shown=LIMIT,onScroll=null,current=null;
 function render(){
- const l=picked(),all=store.all().filter(a=>a.list===ui.list),n=f=>all.filter(a=>a.format===f).length,m=$('#main');
- $('#count').textContent=ui.list==='want'?`${all.length} wanted`:`${n('LP')} record${n('LP')===1?'':'s'}, ${n('CD')} CD${n('CD')===1?'':'s'}`;
+ const l=picked(),all=store.all().filter(inList),n=f=>all.filter(a=>a.format===f).length,m=$('#main');
+ $('#count').textContent=ui.list==='all'?`${all.filter(a=>a.list==='own').length} owned, ${all.filter(a=>a.list==='want').length} wanted`:ui.list==='want'?`${all.length} wanted`:`${n('LP')} record${n('LP')===1?'':'s'}, ${n('CD')} CD${n('CD')===1?'':'s'}`;
  document.body.classList.toggle('backs',ui.backs);$('#turn').setAttribute('aria-pressed',ui.backs);$('#turn').textContent=ui.backs?'Show fronts':'Show backs';
  for(const s of['fmt','view'])$$(`#${s} button`).forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===ui[s]));$$('nav [data-list]').forEach(b=>b.setAttribute('aria-current',b.dataset.list===ui.list));$('#sort').value=ui.sort;$('#group').value=ui.group;
  keepUi();onScroll=null;foot();$('#az').innerHTML='';$('#az').style.display='';document.body.classList.toggle('crate-on',ui.view==='crate'&&l.length>0);$('#az').className=ui.view==='crate'?'across':'';$('.pick:has(#group)').hidden=ui.view==='crate';
@@ -47,7 +50,7 @@ function render(){
  m.innerHTML=`<div class="${ui.view==='wall'?'':'pad'} ${idx?'idx':''}">`+groups(l).map(([g,x])=>{const cut=x.slice(0,Math.max(0,left));left-=cut.length;if(!cut.length)return'';
   const h=ui.group?`<div class="${ui.view==='wall'?'pad':''}" style="padding-bottom:0"><h3 class="sec">${esc(g||'Not set')} <small>${x.length}</small></h3></div>`:'';
   if(ui.view==='wall')return h+`<div class="wall">${cut.map(a=>`<button data-id="${esc(a.id)}" class="${big.has(a.id)?'big':''}" aria-label="${label(a)}">${cover(a)}</button>`).join('')}</div>`;
-  if(ui.view==='list')return h+`<div class="list">${cut.map(a=>`<button data-id="${esc(a.id)}">${cover(a)}<span><b>${esc(a.title)}</b>${esc(a.artist)}</span><span class="r">${esc(a.year)}<br>${esc(FMT[a.format])}</span></button>`).join('')}</div>`;
+  if(ui.view==='list')return h+`<div class="list">${cut.map(a=>`<button data-id="${esc(a.id)}">${cover(a)}<span><b>${esc(a.title)}</b>${esc(a.artist)}</span><span class="r">${wanted(a)?'<span class="tag">Want</span>':`${esc(a.year)}<br>${esc(FMT[a.format])}`}</span></button>`).join('')}</div>`;
   let o=h;for(let i=0;i<cut.length;i+=cols)o+=`<div class="ledge" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${cut.slice(i,i+cols).map(a=>`<button data-id="${esc(a.id)}" class="${a.format==='CD'?'cdb':''}" aria-label="${label(a)}">${cover(a,1)}</button>`).join('')}</div>`;return o}).join('')+(l.length>shown?`<p class="pad"><button id="more" class="hot">Show more (${l.length-shown} left)</button></p>`:'')+'</div>';
  if($('#more'))$('#more').onclick=()=>{shown+=LIMIT;render()};
  if(idx)letters(l)}
@@ -64,7 +67,7 @@ function crate(l){
   az.style.display='';const letters=az.innerHTML?az.offsetHeight:0,free=(fixed?nav.getBoundingClientRect().top-10:innerHeight)-(ul.getBoundingClientRect().top+scrollY)-(ul.offsetHeight-li[0].offsetHeight-38)-text,wide=Math.min(innerWidth*.68,520);
   const show=letters&&free-letters>=Math.min(200,wide);if(!show)az.style.display='none';ul.style.setProperty('--fit',Math.max(130,Math.min(wide,free-(show?letters:0)))+'px')};
  const go=i=>li[Math.max(0,Math.min(li.length-1,i))].scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
- function show(i){if(i===at)return;li[at]?.classList.remove('on','over');at=i;const a=l[i];current=a.id;ui.at=a.id;keepUi();li[i].classList.add('on');flood(document.documentElement,a);
+ function show(i){if(i===at)return;li[at]?.classList.remove('on','over');at=i;const a=l[i];current=a.id;ui.at=a.id;keepUi();li[i].classList.add('on');flood(document.documentElement,wanted(a)?null:a);
   now.innerHTML=`<h2>${esc(a.title)}</h2><p>${esc([a.artist,a.year,FMT[a.format]].filter(Boolean).join(', '))}</p><div class="row"><button class="line" id="prev" aria-label="Previous album">←</button><button class="line" id="crate-flip">Turn over</button><button class="hot" id="crate-open">Open</button><button class="line" id="next" aria-label="Next album">→</button></div>`;
   }
  // one listener on the panel, because measuring in fit() rebuilds its buttons
@@ -82,7 +85,7 @@ const route=()=>{const id=ICON?iconAt:location.hash.match(/^#album-(.+)$/)?.[1],
 const shut=()=>{if(ICON)iconAt='';else history.replaceState(null,'',location.pathname+location.search+'#');route();render()};
 $('#album').oncancel=e=>{e.preventDefault();shut()};addEventListener('hashchange',route);
 function album(a){const d=$('#album');flood(d,a);
- const facts=[['Format',FMT[a.format]],['Year',a.year],['Genre',a.genre],['Label',a.label],['Catalog no.',a.catno],['Barcode',a.barcode],['Condition',a.condition],['Where it lives',a.place],['Loaned to',a.loan],['Tags',(a.tags||[]).join(', ')]].filter(f=>f[1]);
+ const facts=[['List',a.list==='want'?'Wishlist':''],['Format',FMT[a.format]],['Year',a.year],['Genre',a.genre],['Label',a.label],['Catalog no.',a.catno],['Barcode',a.barcode],['Condition',a.condition],['Where it lives',a.place],['Loaned to',a.loan],['Tags',(a.tags||[]).join(', ')]].filter(f=>f[1]);
  d.innerHTML=`<div class="bar"><button class="line" id="a-close">Close</button><span class="row">${a.list==='want'?'<button class="hot" id="a-got">Got it</button>':''}<button class="line" id="a-edit">Edit</button></span></div>
  <div class="two"><div><div class="hero"><button id="a-flip" aria-label="Turn over">${cover(a,1)}</button></div><div class="sides">${['front','back'].map(s=>`<button data-side="${s}"><img src="${esc(art(a,s))}" alt=""><span>${has(a,s)?s==='front'?'Front':'Back':`Add ${s}`}</span></button>`).join('')}</div></div>
  <div><h2>${esc(a.title)}</h2><p class="by">${esc(a.artist)}</p>${a.list==='own'?`<div class="stars" role="group" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button data-star="${n}" aria-label="${n} of 5" aria-pressed="${a.rating>=n}">${a.rating>=n?'★':'☆'}</button>`).join('')}</div>`:''}
@@ -99,7 +102,7 @@ const closeSheet=()=>{camOff();draft=null;$('#toast').parentNode===sheet&&docume
 // leave() is what Close does on the current page: the form asks first, picking covers goes back to the form
 sheet.oncancel=e=>{e.preventDefault();(leave||closeSheet)()};
 const page=(title,html,back)=>{camOff();leave=back||closeSheet;sheet.innerHTML=`<div class="head"><h2>${title}</h2><button class="line" id="s-close">Close</button></div>`+html;$('#s-close').onclick=()=>leave();if(!sheet.open)sheet.showModal();sheet.scrollTop=0};
-const blank=()=>({id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:'',artist:'',format:'LP',year:'',genre:'',label:'',catno:'',barcode:'',condition:'',place:'',tags:[],loan:'',notes:'',tracks:[],rating:0,list:ui.list,added:Date.now()});
+const blank=()=>({id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:'',artist:'',format:'LP',year:'',genre:'',label:'',catno:'',barcode:'',condition:'',place:'',tags:[],loan:'',notes:'',tracks:[],rating:0,list:ui.list==='want'?'want':'own',added:Date.now()});
 const ico=p=>`<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" aria-hidden="true">${p}</svg>`;
 function openAdd(){page('Add an album',`<div class="ways"><button id="w-scan">${ico('<path d="M10 14v36M19 14v36M30 14v36M40 14v36M54 14v36"/><path d="M24 14v36M47 14v36" stroke-width="3"/>')}<b>Scan the barcode</b><span>Details and both covers fill themselves in</span></button><button id="w-photo">${ico('<path d="M8 19h12l5-8h14l5 8h12v33H8z"/><circle cx="32" cy="34" r="10"/>')}<b>Photograph the sleeve</b><span>Front and back, for records with no barcode</span></button><button id="w-title">${ico('<circle cx="28" cy="28" r="17"/><path d="M40 40l15 15"/>')}<b>Find by title</b><span>Pick the right pressing from a list</span></button><button id="w-hand">${ico('<path d="M12 52l4-14 28-28 10 10-28 28z"/>')}<b>Type it in</b><span>For anything the database has missed</span></button></div>`);
  $('#w-scan').onclick=scanPage;$('#w-photo').onclick=()=>form(blank(),1);$('#w-title').onclick=()=>titlePage();$('#w-hand').onclick=()=>form(blank())}
@@ -118,21 +121,23 @@ async function codeFound(code){const own=store.all().find(a=>strip(a.barcode)&&s
 function already(a,anyway){page(a.list==='own'?'You own this one':'On your wishlist',`<div class="hit" style="border:0"><img src="${esc(art(a,'front'))}" alt=""><span><b>${esc(a.title)}</b>${esc([a.artist,FMT[a.format],a.place].filter(Boolean).join(', '))}</span></div><div class="row gap"><button class="hot" id="own-open">Open it</button><button class="line" id="own-add">Add another copy</button></div>`);$('#own-open').onclick=()=>{closeSheet();open(a.id);route()};$('#own-add').onclick=anyway}
 // Finds out which sides of each match have artwork, waiting a few seconds at most so matches with both can go first.
 const probe=u=>new Promise(ok=>{if(!u)return ok(false);const i=new Image;i.onload=()=>ok(true);i.onerror=()=>ok(false);i.src=u});
-async function sides(l){const all=l.map(r=>{r.sees={};return Promise.all(['front','back'].map(async s=>{r.sees[s]=await probe(r.thumbs?.[s])}))});await Promise.race([Promise.all(all),new Promise(r=>setTimeout(r,7000))]);
+async function sides(l,only){const all=l.map(r=>{r.sees={};return Promise.all((only?[only]:['front','back']).map(async s=>{r.sees[s]=await probe(r.thumbs?.[s])}))});await Promise.race([Promise.all(all),new Promise(r=>setTimeout(r,7000))]);
  const n=r=>(r.sees.back?2:0)+(r.sees.front?1:0);return l.map((r,i)=>[r,i]).sort((a,b)=>n(b[0])-n(a[0])||a[1]-b[1]).map(x=>x[0])}
 // cover: a form draft that only wants artwork, for an album already filled in
-async function results(find,start,cover){const back=cover&&(()=>form(cover,0,1)),quit=back||undefined;
- page(cover?'Finding covers':'Looking it up','<p class="msg" role="status" id="r-wait">Checking two album databases…</p>',quit);const me=job;let l,bad;try{l=await find()}catch{bad=1}if(me!==job)return;
+// side: 'front' or 'back' when only that cover is being replaced
+async function results(find,start,cover,side){const back=cover&&(()=>form(cover,0,1)),quit=back||undefined;
+ page(side?`Finding a ${side} cover`:cover?'Finding covers':'Looking it up','<p class="msg" role="status" id="r-wait">Checking two album databases…</p>',quit);const me=job;let l,bad;try{l=await find()}catch{bad=1}if(me!==job)return;
  const hand=back||(()=>form({...blank(),...start}));
  if(bad||!l.length){page(bad?'Lookup didn’t work':'No match',`${!cover&&start.barcode?`<p>Barcode ${esc(start.barcode)}</p>`:''}<p class="msg">${bad?PREVIEW?'This preview can’t reach the album database. The version on GitHub is built to.':'Couldn’t reach the album database. Check the connection and try again.':cover?'No other covers were found. Check the spelling of the title and artist, or photograph the sleeve.':'The database doesn’t have it. Photograph the sleeve or try the title.'}</p><div class="row"><button class="hot" id="r-hand">${cover?'Back to the album':'Add it with photos'}</button>${cover?'':'<button class="line" id="r-title">Find by title</button>'}</div>`,quit);$('#r-hand').onclick=hand;if(!cover)$('#r-title').onclick=()=>titlePage(start);return}
- $('#r-wait').textContent='Checking which ones have front and back covers…';l=await sides(l);if(me!==job)return;
+ $('#r-wait').textContent=side?`Checking which ones have a ${side} cover…`:'Checking which ones have front and back covers…';l=await sides(l,side);if(me!==job)return;const SHOW=side?[side]:['front','back'];if(side)l=l.filter(r=>r.sees[side]!==false);
+ if(!l.length){page('None found',`<p class="msg">No ${side} cover turned up online for this album. You can photograph it instead.</p><button class="hot" id="r-hand">Back to the album</button>`,quit);$('#r-hand').onclick=hand;return}
  const say=r=>r.sees.front&&r.sees.back?'Front and back':r.sees.back?'Back only':r.sees.front?r.sees.back===false?'Front only':'Front, still checking the back':r.sees.front===false&&r.sees.back===false?'No artwork':'Still checking artwork',any=l.some(r=>r.sees.back);
- page(cover?'Pick the covers':'Which one is it?',`${any?'':'<p class="msg">None of these showed a back cover. You can photograph it after you pick one.</p>'}`+l.map((r,i)=>`<button class="hit" data-i="${i}"><span class="pair">${['front','back'].map(s=>`<span>${r.sees[s]===false?`No ${s}`:`<img src="${esc(r.thumbs[s])}" alt="${s} cover">`}</span>`).join('')}</span><span><b>${esc(r.title)}</b>${esc([r.artist,r.year,FMT[r.format],r.country,r.label,r.count&&r.count+' tracks'].filter(Boolean).join(', '))}<em>${say(r)}</em></span></button>`).join('')+`<div class="row gap">${!cover&&!any?'<button class="hot" id="r-more">Look for other versions</button>':''}<button class="line" id="r-hand">${cover?'Keep what I have':'None of these'}</button></div>`,quit);
+ page(side?`Pick the ${side} cover`:cover?'Pick the covers':'Which one is it?',`${any||side?'':'<p class="msg">None of these showed a back cover. You can photograph it after you pick one.</p>'}`+l.map((r,i)=>`<button class="hit" data-i="${i}"><span class="pair">${SHOW.map(s=>`<span>${r.sees[s]===false?`No ${s}`:`<img src="${esc(r.thumbs[s])}" alt="${s} cover">`}</span>`).join('')}</span><span><b>${esc(r.title)}</b>${esc([r.artist,r.year,FMT[r.format],r.country,r.label,r.count&&r.count+' tracks'].filter(Boolean).join(', '))}${side?'':`<em>${say(r)}</em>`}</span></button>`).join('')+`<div class="row gap">${!cover&&!any?'<button class="hot" id="r-more">Look for other versions</button>':''}<button class="line" id="r-hand">${cover?'Keep what I have':'None of these'}</button></div>`,quit);
  sheet.querySelectorAll('.pair img').forEach(i=>i.onerror=()=>{i.parentNode.textContent='No '+i.alt.split(' ')[0]});$('#r-hand').onclick=hand;
  if($('#r-more'))$('#r-more').onclick=()=>results(()=>lookup.title(l[0].title.replace(/\s*[([].*$/,''),l[0].artist),start);
  sheet.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{const r=l[b.dataset.i];page('Getting the artwork',`<p class="msg" role="status">Fetching ${cover?'':'tracks and '}the covers…</p>`,quit);const me=job;let f=r;if(!cover)try{f=await lookup.full(r)}catch{}
-  const got={},want=s=>r.sees[s]===false?'':f[s]||(r.sees[s]?r.thumbs[s].replace(/-250$/,'-500'):'');await Promise.all(['front','back'].map(async s=>{const u=want(s);if(u){const d=await lookup.copy(u);if(d)got['_'+s]=d;else if(d===null)got[s]=u}}));if(me!==job)return;
-  if(cover){const a={...cover};for(const s of['front','back'])if(got['_'+s])a['_'+s]=got['_'+s];else if(got[s]){a[s]=got[s];a['_'+s]=''}return form(a,0,1)}
+  const got={},want=s=>r.sees[s]===false?'':f[s]||(r.sees[s]?r.thumbs[s].replace(/-250$/,'-500'):'');await Promise.all(SHOW.map(async s=>{const u=want(s);if(u){const d=await lookup.copy(u);if(d)got['_'+s]=d;else if(d===null)got[s]=u}}));if(me!==job)return;
+  if(cover){const a={...cover};if(!SHOW.some(s=>got['_'+s]||got[s])){page('That cover didn’t load','<p class="msg">The artwork site didn’t answer. Try another one, or try again in a minute.</p><button class="hot" id="r-hand">Back to the album</button>',quit);$('#r-hand').onclick=hand;return}for(const s of['front','back'])if(got['_'+s])a['_'+s]=got['_'+s];else if(got[s]){a[s]=got[s];a['_'+s]=''}return form(a,0,1)}
   const a={...blank(),...start,...f,barcode:start.barcode||f.barcode||'',front:'',back:'',...got};for(const k of['thumbs','sees','country','count','apple'])delete a[k];form(a)})}
 function titlePage(s={}){page('Find by title','<form id="t-form"><label class="w">Album title<input id="t-title" autocomplete="off"></label><label class="w">Artist<input id="t-artist" autocomplete="off"></label><button class="hot w">Find it</button></form>');
  $('#t-form').onsubmit=e=>{e.preventDefault();const t=$('#t-title').value.trim(),a=$('#t-artist').value.trim();if(t||a)results(()=>lookup.title(t,a),{title:t,artist:a,barcode:s.barcode||''})}}
@@ -155,15 +160,19 @@ function form(a,photos,touched){const isNew=!store.get(a.id),val=k=>esc(a[k]),op
  if(!isNew){$('#f-del').onclick=()=>{sure(true);$('#f-keep').focus()};$('#f-keep').onclick=()=>sure(false);
   $('#f-gone').onclick=async()=>{const old=store.get(a.id);await store.del(a.id);closeSheet();shut();toast(`Deleted ${old.title}`,async()=>{await store.put(old);render()})}}
  const sig=()=>JSON.stringify([read(),pics]),first=sig();$('#f-drop').onclick=closeSheet;$('#f-stay').onclick=()=>{$('#f-ask').hidden=true;$('#f-msg').textContent=''};
- $('#f-find').onclick=()=>{const d=draft();if(!d.title&&!d.artist){$('#f-msg').textContent='Fill in the title or artist first.';return}results(()=>lookup.title(d.title,d.artist),{},d)};
- const shot=s=>{const e=sheet.querySelector(`[data-s=${s}]`),src=pics[s]||(has(a,s)?art(a,s):'');e.innerHTML=(src?`<img src="${esc(src)}" alt="${s} cover">`:`<span class="empty">${s==='front'?'Front':'Back'} cover</span>`)+`<label class="file">${src?'Replace':'Add photo'}<input id="f-${s}" type="file" accept="image/*" aria-label="${s} cover photo"></label>`;
+ const online=side=>{const d=draft();if(!d.title&&!d.artist){$('#f-msg').textContent='Fill in the title or artist first.';return}results(()=>lookup.title(d.title,d.artist),{},d,side)};$('#f-find').onclick=()=>online();
+ // the iPhone's own photo menu can't be added to, so this comes first
+ const choose=(s,swap,photo)=>{const d=$('#pick');d.innerHTML=`<h2>${swap?'Replace':'Add'} the ${s} cover</h2><button class="hot" id="p-web">Find online</button><button class="line" id="p-photo">Take or choose a photo</button><button id="p-no">Cancel</button>`;d.onclick=e=>{if(e.target===d)d.close()};
+  $('#p-no').onclick=()=>d.close();$('#p-web').onclick=()=>{d.close();online(s)};$('#p-photo').onclick=()=>{d.close();photo()};d.showModal()};
+ const shot=s=>{const e=sheet.querySelector(`[data-s=${s}]`),src=pics[s]||(has(a,s)?art(a,s):'');e.innerHTML=(src?`<img src="${esc(src)}" alt="${s} cover">`:`<span class="empty">${s==='front'?'Front':'Back'} cover</span>`)+`<button type="button" class="hot swap" id="f-swap-${s}">${src?'Replace':'Add cover'}</button><input class="off" id="f-${s}" type="file" accept="image/*" tabindex="-1" aria-label="${s} cover photo">`;
+  e.querySelector('.swap').onclick=()=>choose(s,!!src,()=>e.querySelector('input').click());
   e.querySelector('input').onchange=async v=>{const f=v.target.files[0];if(!f)return;try{const r=await straighten(f,s+' cover');if(r){pics[s]=r;shot(s)}}catch{$('#f-msg').textContent='That photo couldn’t be opened. Try taking a new one.'}v.target.value=''}};shot('front');shot('back');
  let warned=false;
  $('#f').onsubmit=async e=>{e.preventDefault();const n=read(),b=$('#f-save');
   const twin=store.all().find(x=>x.id!==n.id&&x.list==='own'&&norm(x.title)===norm(n.title)&&norm(x.artist)===norm(n.artist)&&x.format===n.format);
   if(isNew&&twin&&!warned){warned=true;$('#f-msg').textContent=`You already own this on ${twin.format==='CD'?'CD':'record'}. Save again to add another copy.`;$('#f-ask').hidden=true;return}
   b.disabled=true;try{for(const s of['front','back'])if(pics[s])n[s]=await store.addArt(n.id,s,pics[s]);if(pics.front)try{Object.assign(n,await palette(pics.front))}catch{}
-   delete n._front;delete n._back;await store.put(n);ui.list=n.list;ui.at=n.id;if(isNew){ui.q=$('#q').value='';ui.fmt=''}closeSheet();render();if($('#album').open)album(n);toast(isNew?`Added ${n.title}`:'Saved')}
+   delete n._front;delete n._back;await store.put(n);if(ui.list!=='all')ui.list=n.list;ui.at=n.id;if(isNew){ui.q=$('#q').value='';ui.fmt=''}closeSheet();render();if($('#album').open)album(n);toast(isNew?`Added ${n.title}`:'Saved')}
   catch{b.disabled=false;$('#f-msg').textContent='That didn’t save. The phone may be out of storage. Your entries are still here.'}}}
 /* saving and syncing */
 const SAY={local:'Saved on this device only.',busy:'Syncing…',ok:'Saved to GitHub.',offline:'Offline. Changes will sync later.',key:'GitHub refused the key.',write:'The key can’t write to the repository.',missing:'The repository wasn’t found.',limit:'GitHub asked us to wait. Retrying soon.',conflict:'Still syncing.',name:'Write the repository as owner/name.',public:'That repository is public. Use a private one.'};
