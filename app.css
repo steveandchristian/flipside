@@ -85,3 +85,5 @@ dialog{--line:color-mix(in srgb,var(--ink) 20%,transparent);--soft:color-mix(in 
 #pick[open]{display:grid;gap:10px}#pick button{min-height:50px}.off{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.shot .swap{position:absolute;left:8px;right:8px;bottom:8px;min-height:46px;font-size:15px;padding:0 8px}
 @media(max-width:350px){nav{gap:6px}.lists button{padding:0 10px}}
 dialog:focus,dialog:focus-visible{outline:none}
+ol button{display:flex;width:100%;min-height:44px;padding:4px 0;align-items:center;justify-content:space-between;gap:12px;text-align:left;font-weight:500;border-radius:6px}ol button::after{content:"Lyrics";font-size:14px;opacity:.75;text-decoration:underline;text-underline-offset:3px}
+.words{white-space:pre-line;font-size:20px;line-height:1.55;font-weight:500;margin:16px 0 22px;overflow-wrap:anywhere}a.line{display:inline-flex;min-height:44px;align-items:center;padding:0 18px;border-radius:22px;text-decoration:none;font-weight:600}

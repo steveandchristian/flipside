@@ -29,9 +29,18 @@ async function copy(u,tries=2){const c=new AbortController,t=setTimeout(()=>c.ab
   return await new Promise((ok,no)=>{const o=URL.createObjectURL(b),i=new Image;i.onload=()=>{const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);URL.revokeObjectURL(o);ok(c.toDataURL('image/jpeg',.86))};i.onerror=no;i.src=o})}
  catch{return tries>1?copy(u,tries-1):null}finally{clearTimeout(t)}}
 // The year an album first came out: from its MusicBrainz release group, or Apple's date for the same title and artist.
-const plain=s=>String(s||'').toLowerCase().replace(/[([].*$/,'').replace(/^the /,'').replace(/[^\p{L}\p{N}]/gu,'');
+const plain=s=>String(s||'').toLowerCase().replace(/\s[([].*$/,'').replace(/^the /,'').replace(/[^\p{L}\p{N}]/gu,'');
 async function first(r,title,artist){const y=yr(r?.['release-group']?.['first-release-date']);if(y)return y;const p=yr(r?.date),l=fromApple(await apple('search?entity=album&limit=10&term='+encodeURIComponent((title+' '+artist).trim()))).filter(x=>x.year&&(!p||x.year<=p)&&plain(x.title)===plain(title)&&plain(x.artist)===plain(artist)).map(x=>x.year);return l.length?Math.min(...l):''}
-window.lookup={copy,
+// Song words come from LRCLIB, a free database that volunteers fill in. They are shown, never saved with the collection.
+const words=new Map;
+async function lyrics(song,artist,album){const k=[song,artist,album].join('|');if(words.has(k))return words.get(k);
+ const ask=async(t,tries=2)=>{const c=new AbortController,h=setTimeout(()=>c.abort(),12000);let r;try{r=await fetch('https://lrclib.net/api/search?'+new URLSearchParams({track_name:t,artist_name:artist}),{signal:c.signal});if(r.ok)return await r.json()}catch(e){if(tries<2)throw e}finally{clearTimeout(h)}
+  if(tries<2)throw Error('lyrics');await new Promise(ok=>setTimeout(ok,1200));return ask(t,tries-1)};
+ const mine=plain(artist),near=x=>{const a=plain(x.artistName);return a&&mine&&(a.includes(mine)||mine.includes(a))},short=song.replace(/\s+[([].*$|\s+-\s+.*$/,'').trim();
+ const pick=l=>l.filter(x=>near(x)&&(x.plainLyrics||x.instrumental)&&plain(x.trackName.replace(/\s+-\s+.*$/,''))===plain(short)).map((x,i)=>[(plain(x.trackName)===plain(song)?1:0)+(plain(x.albumName)===plain(album)?2:0)+(x.plainLyrics?4:0),i,x]).sort((a,b)=>b[0]-a[0]||a[1]-b[1])[0]?.[2];
+ let x=pick(await ask(song));if(!x&&short&&short!==song)x=pick(await ask(short));
+ const out=x?{text:x.plainLyrics||'',instrumental:!x.plainLyrics}:null;words.set(k,out);return out}
+window.lookup={copy,lyrics,
  // for albums saved before the two years were kept apart
  async years(a){const r=await get('release/'+encodeURIComponent(a.mbid)+'?inc=release-groups',2);return{pressed:yr(r.date),year:await first(r,a.title,a.artist)}},
  // the same code may be stored as 12 digits (UPC) or 13 with a leading zero (EAN)
