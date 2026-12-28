@@ -13,11 +13,11 @@ async function get(path,tries=5){
 }
 const who=r=>(r['artist-credit']||[]).map(a=>(a.name||a.artist?.name||'')+(a.joinphrase||'')).join('');
 const kind=r=>/cd/i.test((r.media||[]).map(m=>m.format).join())?'CD':/vinyl/i.test((r.media||[]).map(m=>m.format).join())?'LP':'';
-const lite=r=>({mbid:r.id,title:r.title,artist:who(r),year:+(r.date||'').slice(0,4)||'',format:kind(r),country:r.country||'',barcode:r.barcode||'',label:r['label-info']?.[0]?.label?.name||'',catno:r['label-info']?.[0]?.['catalog-number']||'',thumb:CAA+r.id+'/front-250'});
+const lite=r=>({mbid:r.id,title:r.title,artist:who(r),year:+(r.date||'').slice(0,4)||'',format:kind(r),country:r.country||'',barcode:r.barcode||'',label:r['label-info']?.[0]?.label?.name||'',catno:r['label-info']?.[0]?.['catalog-number']||'',thumbs:{front:CAA+r.id+'/front-250',back:CAA+r.id+'/back-250'}});
 const APPLE='https://itunes.apple.com/';
 async function apple(path){const c=new AbortController,t=setTimeout(()=>c.abort(),12000);try{const r=await fetch(APPLE+path+'&country=US',{signal:c.signal});if(!r.ok)throw Error('apple '+r.status);return(await r.json()).results||[]}finally{clearTimeout(t)}}
 const songs=(l,id)=>l.filter(x=>x.wrapperType==='track'&&x.kind==='song'&&x.collectionId===id).sort((a,b)=>a.discNumber-b.discNumber||a.trackNumber-b.trackNumber).map(x=>x.trackName);
-const fromApple=l=>l.filter(x=>x.wrapperType==='collection').map(x=>({apple:x.collectionId,title:x.collectionName,artist:x.artistName,year:+(x.releaseDate||'').slice(0,4)||'',format:'',genre:x.primaryGenreName||'',label:'',catno:'',country:'',count:x.trackCount,thumb:x.artworkUrl100||'',front:(x.artworkUrl100||'').replace(/\/100x100bb\.\w+$/,'/1000x1000bb.jpg'),back:'',tracks:songs(l,x.collectionId)})).sort((a,b)=>a.count-b.count).slice(0,8);
+const fromApple=l=>l.filter(x=>x.wrapperType==='collection').map(x=>({apple:x.collectionId,title:x.collectionName,artist:x.artistName,year:+(x.releaseDate||'').slice(0,4)||'',format:'',genre:x.primaryGenreName||'',label:'',catno:'',country:'',count:x.trackCount,thumbs:{front:(x.artworkUrl100||'').replace('100x100bb','250x250bb'),back:''},front:(x.artworkUrl100||'').replace(/\/100x100bb\.\w+$/,'/1000x1000bb.jpg'),back:'',tracks:songs(l,x.collectionId)})).sort((a,b)=>a.count-b.count).slice(0,8);
 // Waits for both, but gives MusicBrainz only a few seconds more once Apple has found something.
 async function both(mb,ap){let m=null,a=null;const pm=mb.then(r=>m=r,()=>{}),pa=ap.then(r=>a=r,()=>{});await pa;
  await(a?.length?Promise.race([pm,new Promise(r=>setTimeout(r,6000))]):pm);if(!m&&!a)throw Error('lookup');return[...(m||[]),...(a||[])]}

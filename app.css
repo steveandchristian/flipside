@@ -56,7 +56,7 @@ dialog{border:0;padding:0;color:var(--ink);background:var(--bg);max-width:none;m
 .stars{display:flex;margin-left:-8px}.stars button{padding:0;width:40px;font-size:28px;line-height:1}
 dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;margin:18px 0}dt{font-size:14px;opacity:.8}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 ol{columns:2 210px;padding:14px 0 0 1.6em;margin:0 0 18px;border-top:1.5px solid var(--ink)}ol li{padding:3px 0;break-inside:avoid}ol li::marker{font-weight:700}
-#sheet,#crop{width:min(640px,100vw);max-height:94dvh;overflow:auto;border-radius:22px 22px 0 0;margin:auto auto 0;padding:22px 20px calc(24px + env(safe-area-inset-bottom,0px));--bg:var(--base);--ink:var(--text)}
+#sheet,#crop{width:min(640px,100vw);max-height:min(94dvh,calc(100dvh - env(safe-area-inset-top,0px) - 14px));overflow:auto;border-radius:22px 22px 0 0;margin:auto auto 0;padding:22px 20px calc(24px + env(safe-area-inset-bottom,0px));--bg:var(--base);--ink:var(--text)}
 @media(min-width:700px){#sheet,#crop{margin:auto;border-radius:22px}}
 #sheet h2,#crop h2{margin-bottom:12px}.head{display:flex;justify-content:space-between;align-items:start;gap:10px}
 .ways{display:grid;gap:10px}.ways button{display:grid;grid-template-columns:64px 1fr;gap:2px 16px;text-align:left;padding:14px;border-radius:16px;font-weight:500;align-items:center}.ways b{font:900 28px/1 var(--big);align-self:end}.ways span{align-self:start}.ways svg{grid-row:span 2;width:64px;height:64px}
@@ -65,7 +65,8 @@ video{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;display:block
 .file{position:relative;display:inline-flex;align-items:center;min-height:46px;padding:0 18px;border-radius:23px;font-weight:600;cursor:pointer;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}.file:focus-within{outline:3px solid var(--ink)}
 form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}form .w{grid-column:1/-1}form label:not(.file){display:block;font-size:15px;font-weight:600}form label>:is(input,select,textarea){margin-top:4px;font-weight:400}
 .shot{position:relative;aspect-ratio:1;background:var(--soft);border-radius:8px;overflow:hidden}.shot img{width:100%;height:100%;object-fit:cover;display:block}.shot .file{position:absolute;left:8px;bottom:8px;right:8px;justify-content:center;background:var(--ink);color:var(--bg);font-size:15px;padding:0 8px}.shot .empty{position:absolute;inset:18% 8% auto;text-align:center;font-weight:600}
-.hit{display:grid;grid-template-columns:72px 1fr;gap:12px;width:100%;text-align:left;padding:8px 0;border-radius:0;border-top:1px solid var(--line);align-items:center;font-weight:500}.hit img{width:72px;height:72px;object-fit:cover;background:var(--soft)}.hit b{display:block;font:900 23px/1 var(--big)}
+.hit{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;width:100%;text-align:left;padding:10px 0;border-radius:0;border-top:1px solid var(--line);align-items:center;font-weight:500}.hit>img{width:72px;height:72px;object-fit:cover}.hit b{display:block;font:900 22px/1.05 var(--big)}.hit em{display:block;font-style:normal;font-weight:700;margin-top:3px}
+.pair{display:flex;gap:5px}.pair span{width:86px;height:86px;display:grid;place-items:center;background:var(--soft);font-size:14px}.pair img{display:block;width:86px;height:86px;object-fit:cover}
 .msg{padding:12px 14px;border-radius:12px;background:var(--soft);margin:12px 0}.msg:empty{display:none}.gap{margin-top:14px}
 .stage{position:relative;margin:14px auto;width:fit-content;touch-action:none}.stage canvas{display:block;max-width:100%;max-height:58vh}.stage svg{position:absolute;inset:0;width:100%;height:100%}.shade{fill:#000a}.stage polygon{fill:none;stroke:#fff;stroke-width:3;vector-effect:non-scaling-stroke}
 .corner{position:absolute;width:48px;height:48px;padding:0;transform:translate(-50%,-50%);touch-action:none;border-radius:50%}.corner::after{content:"";position:absolute;inset:11px;border-radius:50%;background:#ff4b2e;border:3px solid #fff;box-shadow:0 2px 8px #0008}
@@ -76,3 +77,6 @@ form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}form .w
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 /* dialogs have their own colours, so the tints are worked out again from those */
 dialog{--line:color-mix(in srgb,var(--ink) 20%,transparent);--soft:color-mix(in srgb,var(--ink) 9%,transparent)}
+.head{position:sticky;top:-22px;z-index:3;margin:-22px -20px 0;padding:22px 20px 10px;background:var(--bg)}
+/* Save stays in sight however far down the form is */
+.save{position:sticky;bottom:calc(-1*(24px + env(safe-area-inset-bottom,0px)));z-index:3;margin:0 -20px calc(-1*(24px + env(safe-area-inset-bottom,0px)));padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line)}.save .hot{width:100%;min-height:50px}.save .msg{margin:0 0 10px}.save .row{margin-bottom:10px}.save .row>*{flex:1}.row[hidden]{display:none}
