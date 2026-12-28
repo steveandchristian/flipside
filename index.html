@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Flipside</title>
+<meta name="claude:search" content="A visual library for a record and CD collection. Covers fill the screen in a crate you flip through while the page takes its colour from each sleeve, or sit on shelves, a wall or a list, and turn over to show the back. People add albums by barcode, by photographing the front and back, or by title, then sort, group, rate, tag and keep a wishlist. Similar to a Discogs or iCollect Music style catalog.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101013"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Flipside"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css"></head><body>
+<header>
+ <div class="top"><h1><button id="home" aria-label="Flipside, back to the crate"><i></i><span>Flipside</span></button></h1><p id="count"></p>
+  <nav aria-label="Lists"><button id="nav-own" data-list="own">Collection</button><button id="nav-want" data-list="want">Wishlist</button><button id="add" class="hot">Add album</button></nav></div>
+ <div class="tools"><input id="q" type="search" placeholder="Search artist, title, track, tag" aria-label="Search">
+  <button id="filt" aria-expanded="false">Filter</button>
+  <div class="seg" id="fmt" role="group" aria-label="Format"><button data-v="">All</button><button data-v="LP">Records</button><button data-v="CD">CDs</button></div>
+  <div class="seg" id="view" role="group" aria-label="Layout"><button data-v="crate">Crate</button><button data-v="shelf">Shelf</button><button data-v="wall">Wall</button><button data-v="list">List</button></div>
+  <label class="pick">Sort <select id="sort"><option value="artist">Artist</option><option value="title">Title</option><option value="year">Year</option><option value="rating">Rating</option><option value="added">Newest added</option></select></label>
+  <label class="pick">Group <select id="group"><option value="">None</option><option value="genre">Genre</option><option value="decade">Decade</option><option value="format">Format</option><option value="tags">Tag</option><option value="place">Where it lives</option></select></label>
+  <button id="turn" aria-pressed="false">Show backs</button></div>
+</header>
+<main id="main"></main>
+<div id="az" aria-label="Jump to letter"></div>
+<footer id="foot"></footer>
+<dialog id="album" aria-label="Album"></dialog>
+<dialog id="sheet" aria-label="Add or edit"></dialog>
+<dialog id="crop" aria-label="Straighten photo"></dialog>
+<div id="toast" role="status"></div>
+<script src="samples.js"></script><script src="lib/quagga.min.js"></script><script src="store.js"></script><script src="lookup.js"></script><script src="photo.js"></script><script src="app.js"></script>
+</body></html>

@@ -1,0 +1,157 @@
+{
+const NAME='Flipside'; // the one place to change the app's name, with the <title> and <h1> in index.html
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt()};`);
+const PREVIEW=!!window.claude||/claude/.test(location.hostname);
+const ui={list:'own',fmt:'',view:'crate',sort:'artist',group:'',q:'',backs:false,at:''};
+try{Object.assign(ui,JSON.parse(localStorage.getItem('disc-ui')||'{}'),{q:''})}catch{}
+const keepUi=()=>{try{localStorage.setItem('disc-ui',JSON.stringify(ui))}catch{}};
+const bare=s=>String(s||'').replace(/^(the|a|an)\s+/i,''),cmp=(a,b)=>bare(a).localeCompare(bare(b),undefined,{numeric:true,sensitivity:'base'}),norm=s=>bare(s).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu,'');
+const FMT={LP:'Record',CD:'CD'},CONDS=['Mint','Near mint','Very good plus','Very good','Good','Fair','Poor'];
+/* artwork: his photo or the archive's scan, a sample drawing, or a plain typeset sleeve until there is one */
+const wrap=(s,n)=>{const o=[''];for(const w of String(s).split(/\s+/)){if((o.at(-1)+' '+w).trim().length>n&&o.at(-1))o.push(w);else o[o.length-1]=(o.at(-1)+' '+w).trim()}return o};
+const made={},artKey=(a,side)=>[a.id,side,a.title,a.artist,a.tracks?.length,a.pal?.join()].join('|');
+function sleeve(a,side){const k=artKey(a,side);if(made[k])return made[k];const[bg,ink,ac]=a.pal||['#26262b','#ffffff','#ff4b2e'],T=(x,y,s,w,o='')=>`<text x="${x}" y="${y}" font-size="${s}" font-family='"Helvetica Neue",Arial,sans-serif' fill="${ink}" ${o}>${esc(w)}</text>`;let v=`<path fill="${bg}" d="M0 0h400v400H0z"/>`;
+ if(side==='front')v+=`<circle cx="290" cy="290" r="170" fill="${ac}"/><circle cx="290" cy="290" r="52" fill="${bg}"/>`+wrap(a.title,13).slice(0,4).map((l,i)=>T(24,66+i*46,44,l,'font-weight="800"')).join('')+T(24,374,20,a.artist,'font-weight="700"');
+ else{const t=a.tracks||[],half=a.format==='LP'?Math.ceil(t.length/2):t.length,line=(l,x,y0,off)=>l.slice(0,16).map((s,i)=>T(x,y0+i*(l.length>10?16:23),l.length>10?12:15,`${i+1+off}  ${s.length>22&&a.format==='LP'?s.slice(0,21)+'…':s}`)).join('');
+  v+=`<path fill="${ac}" d="M0 0h400v12H0z"/>`+T(24,54,24,a.title.slice(0,30),'font-weight="800"')+T(24,78,15,a.artist.slice(0,44));
+  v+=a.format==='LP'?T(24,122,14,t.length?'Side A':'','font-weight="800"')+line(t.slice(0,half),24,148,0)+T(212,122,14,t.length?'Side B':'','font-weight="800"')+line(t.slice(half),212,148,half):line(t,24,122,0);
+  v+=T(24,376,12,[a.label,a.catno,a.year].filter(Boolean).join('   '));if(a.sample)v+=`<path fill="#fff" d="M292 318h86v62h-86z"/>`+Array.from({length:26},(_,i)=>`<path fill="#111" d="M${299+i*2.8} 325h${[1,1.9,.8,1.5][(i*7+a.title.length)%4]}v48h-2z"/>`).join('')}
+ return made[k]='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="800" height="800">${v}</svg>`)}
+const art=(a,side)=>a[side]&&store.art(a[side])||(/^https:\/\/coverartarchive\.org\//.test(a[side]||'')&&a[side])||(side==='front'&&a.sample&&window.SAMPLE_ART?.[a.id])||sleeve(a,side);
+const has=(a,side)=>!!(a[side]||a.sample);
+const cover=(a,disc)=>`<span class="cov ${a.format==='CD'?'cd':'lp'}" style="--lab:${esc((a.pal||[])[2]||'#ff4b2e')}">${disc?'<span class="disc"></span>':''}<span class="flip"><img src="${esc(art(a,'front'))}" alt="" loading="lazy"><img src="${esc(art(a,'back'))}" alt="" loading="lazy"></span></span>`;
+const label=a=>esc(`${a.title} by ${a.artist}, ${FMT[a.format]||a.format}`);
+const lum=h=>{const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]},ratio=(a,b)=>{const[x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return(x+.05)/(y+.05)};
+/* takes the page colours for an album from its cover */
+async function palette(src){const i=new Image;await new Promise((ok,no)=>{i.onload=ok;i.onerror=no;i.src=src});const c=document.createElement('canvas');c.width=c.height=40;const g=c.getContext('2d');g.drawImage(i,0,0,40,40);const d=g.getImageData(0,0,40,40).data,b={};
+ for(let k=0;k<d.length;k+=4){const p=[d[k],d[k+1],d[k+2]],id=p.map(v=>v>>5).join(),s=Math.max(...p)-Math.min(...p),e=b[id]??={n:0,w:0,s:[0,0,0]};e.n++;e.w+=1+s/70;p.forEach((v,j)=>e.s[j]+=v)}
+ const l=Object.values(b).sort((x,y)=>y.w-x.w).map(e=>'#'+e.s.map(v=>Math.round(v/e.n).toString(16).padStart(2,'0')).join('')),bg=l[0],own=l.slice(0,14).find(h=>ratio(h,bg)>=6),ink=own||(ratio('#ffffff',bg)>=ratio('#111113',bg)?'#ffffff':'#111113');
+ return{pal:[bg,ink,l.slice(0,10).find(h=>ratio(h,bg)>1.8&&h!==ink)||ink],flood:[bg,ink]}}
+const flood=(el,a)=>{const f=a?.flood;if(f){el.style.setProperty('--bg',f[0]);el.style.setProperty('--ink',f[1])}else{el.style.removeProperty('--bg');el.style.removeProperty('--ink')}};
+/* list building */
+function picked(){const q=ui.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ return store.all().filter(a=>a.list===ui.list&&(!ui.fmt||a.format===ui.fmt)&&q.every(w=>[a.title,a.artist,a.genre,a.year,a.label,a.catno,a.barcode,a.place,a.loan,a.notes,...(a.tags||[]),...(a.tracks||[])].join(' ').toLowerCase().includes(w)))
+ .sort((a,b)=>ui.sort==='year'?(a.year||9999)-(b.year||9999)||cmp(a.artist,b.artist):ui.sort==='rating'?(b.rating||0)-(a.rating||0)||cmp(a.artist,b.artist):ui.sort==='added'?b.added-a.added:cmp(a[ui.sort],b[ui.sort])||(a.year||0)-(b.year||0))}
+function groups(l){if(!ui.group)return[['',l]];const m=new Map;for(const a of l){const k=ui.group==='decade'?a.year?Math.floor(a.year/10)*10+'s':'':ui.group==='format'?FMT[a.format]+'s':a[ui.group];for(const x of Array.isArray(k)?k.length?k:['']:[k||''])m.set(x,[...(m.get(x)||[]),a])}
+ return[...m].sort((a,b)=>!a[0]-!b[0]||cmp(a[0],b[0]))}
+const LIMIT=240;let shown=LIMIT,onScroll=null,current=null;
+function render(){
+ const l=picked(),all=store.all().filter(a=>a.list===ui.list),n=f=>all.filter(a=>a.format===f).length,m=$('#main');
+ $('#count').textContent=ui.list==='want'?`${all.length} wanted`:`${n('LP')} record${n('LP')===1?'':'s'}, ${n('CD')} CD${n('CD')===1?'':'s'}`;
+ document.body.classList.toggle('backs',ui.backs);$('#turn').setAttribute('aria-pressed',ui.backs);$('#turn').textContent=ui.backs?'Show fronts':'Show backs';
+ for(const s of['fmt','view'])$$(`#${s} button`).forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===ui[s]));$$('nav [data-list]').forEach(b=>b.setAttribute('aria-current',b.dataset.list===ui.list));$('#sort').value=ui.sort;$('#group').value=ui.group;
+ keepUi();onScroll=null;foot();$('#az').innerHTML='';$('#az').className=ui.view==='crate'?'across':'';$('.pick:has(#group)').hidden=ui.view==='crate';
+ if(!l.length){flood(document.documentElement);m.innerHTML=`<div class="none"><h2>${all.length?'Nothing matches':ui.list==='want'?'Nothing on the wishlist':'Your crate is empty'}</h2><p>${all.length?'Try fewer words, or switch back to all formats.':ui.list==='want'?'Add the albums you’re still hunting for.':'Scan a barcode or photograph a sleeve to add the first one.'}</p><button class="hot" id="none-go">${all.length?'Clear filters':'Add album'}</button></div>`;$('#none-go').onclick=()=>{if(all.length){ui.q=$('#q').value='';ui.fmt='';render()}else openAdd()};return}
+ if(ui.view==='crate'){crate(l);letters(l);return}
+ flood(document.documentElement);const cols=Math.max(3,Math.min(8,Math.floor(innerWidth/215))),idx=['artist','title'].includes(ui.sort)&&!ui.group&&l.length>9;let left=shown;const big=new Set(l.filter(a=>a.rating===5).slice(0,Math.floor(l.length/6)).map(a=>a.id));
+ m.innerHTML=`<div class="${ui.view==='wall'?'':'pad'} ${idx?'idx':''}">`+groups(l).map(([g,x])=>{const cut=x.slice(0,Math.max(0,left));left-=cut.length;if(!cut.length)return'';
+  const h=ui.group?`<div class="${ui.view==='wall'?'pad':''}" style="padding-bottom:0"><h3 class="sec">${esc(g||'Not set')} <small>${x.length}</small></h3></div>`:'';
+  if(ui.view==='wall')return h+`<div class="wall">${cut.map(a=>`<button data-id="${esc(a.id)}" class="${big.has(a.id)?'big':''}" aria-label="${label(a)}">${cover(a)}</button>`).join('')}</div>`;
+  if(ui.view==='list')return h+`<div class="list">${cut.map(a=>`<button data-id="${esc(a.id)}">${cover(a)}<span><b>${esc(a.title)}</b>${esc(a.artist)}</span><span class="r">${esc(a.year)}<br>${esc(FMT[a.format])}</span></button>`).join('')}</div>`;
+  let o=h;for(let i=0;i<cut.length;i+=cols)o+=`<div class="ledge" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${cut.slice(i,i+cols).map(a=>`<button data-id="${esc(a.id)}" class="${a.format==='CD'?'cdb':''}" aria-label="${label(a)}">${cover(a,1)}</button>`).join('')}</div>`;return o}).join('')+(l.length>shown?`<p class="pad"><button id="more" class="hot">Show more (${l.length-shown} left)</button></p>`:'')+'</div>';
+ if($('#more'))$('#more').onclick=()=>{shown+=LIMIT;render()};
+ if(idx)letters(l)}
+function letters(l){if(!['artist','title'].includes(ui.sort)||l.length<10||ui.group&&ui.view!=='crate'||ui.view==='wall')return;const seen=new Map;for(const a of l){let c=norm(a[ui.sort])[0]?.toUpperCase()||'#';if(!/[A-Z]/.test(c))c='#';if(!seen.has(c))seen.set(c,a.id)}
+ $('#az').innerHTML=[...seen].map(([c,id])=>`<button data-to="${esc(id)}" aria-label="Jump to ${c}">${c}</button>`).join('')}
+$('#az').onclick=e=>{const id=e.target.dataset.to;if(!id)return;if(!$(`main [data-id="${CSS.escape(id)}"]`)){shown=1e9;render()}$(`main [data-id="${CSS.escape(id)}"]`)?.scrollIntoView({block:'center',inline:'center',behavior:'smooth'})};
+/* the crate: the sleeve in the middle colours the whole page */
+function crate(l){
+ const m=$('#main');m.innerHTML=`<section class="crate"><ul tabindex="0" aria-label="Flip through albums">${l.map(a=>`<li><button data-crate="${esc(a.id)}" data-id="${esc(a.id)}" aria-label="${label(a)}">${cover(a,1)}</button></li>`).join('')}</ul><div class="now" aria-live="polite"></div></section>`;
+ const ul=m.querySelector('ul'),li=[...ul.children],now=m.querySelector('.now');let at=-1,tick=0;
+ const go=i=>li[Math.max(0,Math.min(li.length-1,i))].scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
+ function show(i){if(i===at)return;li[at]?.classList.remove('on','over');at=i;const a=l[i];current=a.id;ui.at=a.id;keepUi();li[i].classList.add('on');flood(document.documentElement,a);
+  now.innerHTML=`<h2>${esc(a.title)}</h2><p>${esc([a.artist,a.year,FMT[a.format]].filter(Boolean).join(', '))}</p><div class="row"><button class="line" id="prev" aria-label="Previous album">←</button><button class="line" id="crate-flip">Turn over</button><button class="hot" id="crate-open">Open</button><button class="line" id="next" aria-label="Next album">→</button></div>`;
+  $('#crate-flip').onclick=()=>li[i].classList.toggle('over');$('#crate-open').onclick=()=>open(a.id);$('#prev').onclick=()=>go(at-1);$('#next').onclick=()=>go(at+1)}
+ const place=()=>{tick=0;const w=li[0].offsetWidth,x=ul.scrollLeft/w;li.forEach((e,i)=>{const d=i-x;if(Math.abs(d)<5){const c=Math.max(-1.6,Math.min(1.6,d));e.style.setProperty('--d',c.toFixed(3));e.style.setProperty('--a',Math.abs(c).toFixed(3));e.style.setProperty('--z',Math.round(Math.abs(d)*4))}});show(Math.max(0,Math.min(li.length-1,Math.round(x))))};
+ ul.onscroll=()=>{tick||=requestAnimationFrame(place)};ul.onkeydown=e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();go(at+k)}};
+ ul.onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=li.indexOf(b.parentNode);i===at?open(l[i].id):go(i)};
+ const start=l.findIndex(a=>a.id===ui.at);ul.scrollLeft=(start<0?Math.min(2,l.length-1):start)*li[0].offsetWidth;place();onScroll=place}
+$('#main').onclick=e=>{const b=e.target.closest('[data-id]');if(b&&!b.dataset.crate)open(b.dataset.id)};
+/* one album */
+const open=id=>{location.hash='album-'+id};
+const route=()=>{const id=location.hash.match(/^#album-(.+)$/)?.[1],a=id&&store.get(id),d=$('#album');if(a){album(a);if(!d.open)d.showModal();d.scrollTop=0}else if(d.open)d.close()};
+const shut=()=>{history.replaceState(null,'',location.pathname+location.search+'#');route();render()};
+$('#album').oncancel=e=>{e.preventDefault();shut()};addEventListener('hashchange',route);
+function album(a){const d=$('#album');flood(d,a);
+ const facts=[['Format',FMT[a.format]],['Year',a.year],['Genre',a.genre],['Label',a.label],['Catalog no.',a.catno],['Barcode',a.barcode],['Condition',a.condition],['Where it lives',a.place],['Loaned to',a.loan],['Tags',(a.tags||[]).join(', ')]].filter(f=>f[1]);
+ d.innerHTML=`<div class="bar"><button class="line" id="a-close">Close</button><span class="row">${a.list==='want'?'<button class="hot" id="a-got">Got it</button>':''}<button class="line" id="a-edit">Edit</button><button class="line" id="a-del">Delete</button></span></div>
+ <div class="two"><div><div class="hero"><button id="a-flip" aria-label="Turn over">${cover(a,1)}</button></div><div class="sides">${['front','back'].map(s=>`<button data-side="${s}"><img src="${esc(art(a,s))}" alt=""><span>${has(a,s)?s==='front'?'Front':'Back':`Add ${s}`}</span></button>`).join('')}</div></div>
+ <div><h2>${esc(a.title)}</h2><p class="by">${esc(a.artist)}</p>${a.list==='own'?`<div class="stars" role="group" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button data-star="${n}" aria-label="${n} of 5" aria-pressed="${a.rating>=n}">${a.rating>=n?'★':'☆'}</button>`).join('')}</div>`:''}
+ <dl>${facts.map(f=>`<div><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>${a.tracks?.length?`<ol>${a.tracks.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`:''}${a.notes?`<p>${esc(a.notes)}</p>`:''}</div></div>`;
+ const hero=d.querySelector('.hero'),mark=()=>{const back=hero.classList.contains('over')!==ui.backs;d.querySelectorAll('[data-side]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.side==='back')===back))};mark();
+ $('#a-flip').onclick=()=>{hero.classList.toggle('over');mark()};d.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{if(!has(a,b.dataset.side))return form(a);hero.classList.toggle('over',(b.dataset.side==='back')!==ui.backs);mark()});
+ $('#a-close').onclick=shut;$('#a-edit').onclick=()=>form(a);
+ $('#a-del').onclick=async()=>{await store.del(a.id);shut();toast(`Deleted ${a.title}`,async()=>{await store.put(a);render()})};
+ if($('#a-got'))$('#a-got').onclick=async()=>{const n={...a,list:'own',added:Date.now()};await store.put(n);album(n);toast('Moved to the collection')};
+ d.querySelectorAll('[data-star]').forEach(b=>b.onclick=async()=>{const v=+b.dataset.star,n={...a,rating:a.rating===v?0:v};await store.put(n);album(n)})}
+let tt;function toast(m,undo){const t=$('#toast');t.textContent=m;if(undo){const b=document.createElement('button');b.textContent='Undo';b.onclick=()=>{t.className='';undo()};t.append(b)}($$('dialog').filter(d=>d.open).at(-1)||document.body).append(t);t.className='show';clearTimeout(tt);tt=setTimeout(()=>t.className='',6000)}
+/* adding */
+const sheet=$('#sheet');let stopCam=null,job=0;const camOff=()=>{job++;stopCam?.();stopCam=null};
+const closeSheet=()=>{camOff();draft=null;$('#toast').parentNode===sheet&&document.body.append($('#toast'));sheet.close()};
+sheet.oncancel=e=>{e.preventDefault();closeSheet()};
+const page=(title,html)=>{camOff();sheet.innerHTML=`<div class="head"><h2>${title}</h2><button class="line" id="s-close">Close</button></div>`+html;$('#s-close').onclick=closeSheet;if(!sheet.open)sheet.showModal();sheet.scrollTop=0};
+const blank=()=>({id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:'',artist:'',format:'LP',year:'',genre:'',label:'',catno:'',barcode:'',condition:'',place:'',tags:[],loan:'',notes:'',tracks:[],rating:0,list:ui.list,added:Date.now()});
+const ico=p=>`<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" aria-hidden="true">${p}</svg>`;
+function openAdd(){page('Add an album',`<div class="ways"><button id="w-scan">${ico('<path d="M10 14v36M19 14v36M30 14v36M40 14v36M54 14v36"/><path d="M24 14v36M47 14v36" stroke-width="3"/>')}<b>Scan the barcode</b><span>Details and both covers fill themselves in</span></button><button id="w-photo">${ico('<path d="M8 19h12l5-8h14l5 8h12v33H8z"/><circle cx="32" cy="34" r="10"/>')}<b>Photograph the sleeve</b><span>Front and back, for records with no barcode</span></button><button id="w-title">${ico('<circle cx="28" cy="28" r="17"/><path d="M40 40l15 15"/>')}<b>Find by title</b><span>Pick the right pressing from a list</span></button><button id="w-hand">${ico('<path d="M12 52l4-14 28-28 10 10-28 28z"/>')}<b>Type it in</b><span>For anything the database has missed</span></button></div>`);
+ $('#w-scan').onclick=scanPage;$('#w-photo').onclick=()=>form(blank(),1);$('#w-title').onclick=()=>titlePage();$('#w-hand').onclick=()=>form(blank())}
+function scanPage(){page('Scan the barcode',`<div class="cam" hidden><video playsinline muted></video></div><p class="msg" id="scan-msg" role="status">Starting the camera…</p><div class="row"><label class="file line">Use a photo of the barcode<input id="scan-file" type="file" accept="image/*"></label></div><form id="scan-form" class="gap"><label class="w">Or type the number under the bars<input id="scan-num" inputmode="numeric" autocomplete="off"></label><button class="hot w">Look it up</button></form>`);
+ const me=job,msg=$('#scan-msg');
+ (async()=>{try{if(!navigator.mediaDevices)throw 0;const box=sheet.querySelector('.cam');box.hidden=false;const stop=await scan.live(box.querySelector('video'),c=>{navigator.vibrate?.(60);codeFound(c)});if(me!==job)return stop();stopCam=stop;msg.textContent='Hold the barcode inside the frame.'}catch{if(me===job){sheet.querySelector('.cam').hidden=true;msg.textContent='The live camera isn’t available here. Take a photo of the barcode, or type the number.'}}})();
+ $('#scan-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;msg.textContent='Reading the photo…';let c=null;try{c=await scan.file(f)}catch{}if(me!==job)return;c?codeFound(c):msg.textContent='No barcode found in that photo. Fill the frame with the bars and avoid glare, or type the number.';e.target.value=''};
+ $('#scan-form').onsubmit=e=>{e.preventDefault();const c=scan.good($('#scan-num').value.replace(/\D/g,''));c?codeFound(c):msg.textContent='That number has a digit missing or wrong. It should be 12 or 13 digits.'}}
+const strip=c=>String(c||'').replace(/\D/g,'').replace(/^0+/,'');
+async function codeFound(code){const own=store.all().find(a=>strip(a.barcode)&&strip(a.barcode)===strip(code));
+ if(own)return already(own,()=>results(()=>lookup.barcode(code),{barcode:code}));results(()=>lookup.barcode(code),{barcode:code})}
+function already(a,anyway){page(a.list==='own'?'You own this one':'On your wishlist',`<div class="hit" style="border:0"><img src="${esc(art(a,'front'))}" alt=""><span><b>${esc(a.title)}</b>${esc([a.artist,FMT[a.format],a.place].filter(Boolean).join(', '))}</span></div><div class="row gap"><button class="hot" id="own-open">Open it</button><button class="line" id="own-add">Add another copy</button></div>`);$('#own-open').onclick=()=>{closeSheet();open(a.id);route()};$('#own-add').onclick=anyway}
+async function results(find,start){page('Looking it up','<p class="msg" role="status">Checking the MusicBrainz album database. It can take up to half a minute when it’s busy.</p>');const me=job;let l,bad;try{l=await find()}catch{bad=1}if(me!==job)return;
+ const hand=()=>form({...blank(),...start});
+ if(bad||!l.length){page(bad?'Lookup didn’t work':'No match',`${start.barcode?`<p>Barcode ${esc(start.barcode)}</p>`:''}<p class="msg">${bad?PREVIEW?'This preview can’t reach the album database. The version on GitHub is built to.':'Couldn’t reach the album database. Check the connection and try again.':'The database doesn’t have it. Photograph the sleeve or try the title.'}</p><div class="row"><button class="hot" id="r-hand">Add it with photos</button><button class="line" id="r-title">Find by title</button></div>`);$('#r-hand').onclick=hand;$('#r-title').onclick=()=>titlePage(start);return}
+ page('Which one is it?',l.map((r,i)=>`<button class="hit" data-i="${i}"><img src="${esc(r.thumb)}" alt="" loading="lazy"><span><b>${esc(r.title)}</b>${esc([r.artist,r.year,FMT[r.format],r.country,r.label].filter(Boolean).join(', '))}</span></button>`).join('')+'<button class="line gap" id="r-hand">None of these</button>');
+ sheet.querySelectorAll('.hit img').forEach(i=>i.onerror=()=>i.style.visibility='hidden');$('#r-hand').onclick=hand;
+ sheet.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{page('Getting the artwork','<p class="msg" role="status">Fetching tracks and both covers…</p>');const me=job,r=l[b.dataset.i];let f=r;try{f=await lookup.full(r)}catch{}const a={...blank(),...start,...f,barcode:start.barcode||f.barcode||''};a.format||='LP';delete a.thumb;delete a.country;
+  a.front=a.back='';await Promise.all(['front','back'].map(async s=>{if(f[s]){const d=await lookup.copy(f[s]);if(d)a['_'+s]=d;else a[s]=f[s]}}));if(me===job)form(a)})}
+function titlePage(s={}){page('Find by title','<form id="t-form"><label class="w">Album title<input id="t-title" autocomplete="off"></label><label class="w">Artist<input id="t-artist" autocomplete="off"></label><button class="hot w">Find it</button></form>');
+ $('#t-form').onsubmit=e=>{e.preventDefault();const t=$('#t-title').value.trim(),a=$('#t-artist').value.trim();if(t||a)results(()=>lookup.title(t,a),{title:t,artist:a,barcode:s.barcode||''})}}
+/* the form, for new albums and edits */
+let draft=null;
+const FIELDS=['title','artist','year','genre','label','catno','barcode','condition','rating','place','loan','notes','format','list'];
+function form(a,photos){const isNew=!store.get(a.id),val=k=>esc(a[k]),opt=(l,v)=>l.map(([k,t])=>`<option value="${esc(k)}"${String(v??'')===String(k)?' selected':''}>${esc(t)}</option>`).join(''),known=k=>[...new Set(store.all().flatMap(x=>x[k]||[]))].sort(),inp=(k,t,c='',o='')=>`<label class="${c}">${t}<input id="f-${k}" value="${val(k)}" autocomplete="off" ${o}></label>`;
+ page(isNew?photos?'Photograph the sleeve':'New album':'Edit album',`<form id="f"><div class="shot" data-s="front"></div><div class="shot" data-s="back"></div>${inp('title','Title','w','required')}${inp('artist','Artist','w','required')}
+ <label>Format<select id="f-format">${opt([['LP','Record'],['CD','CD']],a.format)}</select></label><label>Goes in<select id="f-list">${opt([['own','Collection'],['want','Wishlist']],a.list)}</select></label>${inp('year','Year','','inputmode="numeric" maxlength="4"')}${inp('genre','Genre','','list="l-genre"')}
+ <label>Condition<select id="f-condition">${opt([['','Not set'],...CONDS.map(c=>[c,c])],a.condition)}</select></label><label>Rating<select id="f-rating">${opt([[0,'Not rated'],...[1,2,3,4,5].map(n=>[n,n+' of 5'])],a.rating||0)}</select></label>
+ ${inp('place','Where it lives','','list="l-place"')}${inp('loan','Loaned to')}<label class="w">Tags, separated by commas<input id="f-tags" value="${esc((a.tags||[]).join(', '))}" autocomplete="off"></label>${inp('label','Record label')}${inp('catno','Catalog no.')}${inp('barcode','Barcode','w','inputmode="numeric"')}
+ <label class="w">Tracks, one per line<textarea id="f-tracks" rows="5">${esc((a.tracks||[]).join('\n'))}</textarea></label><label class="w">Notes<textarea id="f-notes" rows="2">${val('notes')}</textarea></label><datalist id="l-genre">${opt(known('genre').map(x=>[x,x]))}</datalist><datalist id="l-place">${opt(known('place').map(x=>[x,x]))}</datalist><p class="msg w" id="f-msg" role="status"></p><button class="hot w">${isNew?'Save album':'Save changes'}</button></form>`);
+ const pics={front:a._front||'',back:a._back||''};
+ const read=()=>{const n={...a};for(const k of FIELDS)n[k]=$('#f-'+k).value.trim();n.year=+n.year||'';n.rating=+n.rating||0;n.tags=$('#f-tags').value.split(',').map(s=>s.trim()).filter(Boolean);n.tracks=$('#f-tracks').value.split('\n').map(s=>s.trim()).filter(Boolean);return n};
+ draft=()=>({...read(),_front:pics.front,_back:pics.back});
+ const shot=s=>{const e=sheet.querySelector(`[data-s=${s}]`),src=pics[s]||(has(a,s)?art(a,s):'');e.innerHTML=(src?`<img src="${esc(src)}" alt="${s} cover">`:`<span class="empty">${s==='front'?'Front':'Back'} cover</span>`)+`<label class="file">${src?'Replace':'Add photo'}<input id="f-${s}" type="file" accept="image/*" aria-label="${s} cover photo"></label>`;
+  e.querySelector('input').onchange=async v=>{const f=v.target.files[0];if(!f)return;try{const r=await straighten(f,s+' cover');if(r){pics[s]=r;shot(s)}}catch{$('#f-msg').textContent='That photo couldn’t be opened. Try taking a new one.'}v.target.value=''}};shot('front');shot('back');
+ let warned=false;
+ $('#f').onsubmit=async e=>{e.preventDefault();const n=read(),b=e.submitter||$('#f button.hot');
+  const twin=store.all().find(x=>x.id!==n.id&&x.list==='own'&&norm(x.title)===norm(n.title)&&norm(x.artist)===norm(n.artist)&&x.format===n.format);
+  if(isNew&&twin&&!warned){warned=true;$('#f-msg').textContent=`You already own this on ${twin.format==='CD'?'CD':'record'}. Save again to add another copy.`;$('#f-msg').scrollIntoView({block:'center'});return}
+  b.disabled=true;try{for(const s of['front','back'])if(pics[s])n[s]=await store.addArt(n.id,s,pics[s]);if(pics.front)try{Object.assign(n,await palette(pics.front))}catch{}
+   delete n._front;delete n._back;await store.put(n);ui.list=n.list;ui.at=n.id;if(isNew){ui.q=$('#q').value='';ui.fmt=''}closeSheet();render();if($('#album').open)album(n);toast(isNew?`Added ${n.title}`:'Saved')}
+  catch{b.disabled=false;$('#f-msg').textContent='That didn’t save. The phone may be out of storage. Your entries are still here.'}}}
+/* saving and syncing */
+const SAY={local:'Saved on this device only.',busy:'Syncing…',ok:'Saved to GitHub.',offline:'Offline. Changes will sync later.',key:'GitHub refused the key.',write:'The key can’t write to the repository.',missing:'The repository wasn’t found.',limit:'GitHub asked us to wait. Retrying soon.',conflict:'Still syncing.',name:'Write the repository as owner/name.',public:'That repository is public. Use a private one.'};
+function foot(){const s=store.state,smp=store.all().some(a=>a.sample);$('#foot').innerHTML=`${smp?'<span>These albums are invented samples.</span><button id="clr">Clear samples</button>':''}<span id="st">${esc(!s.durable?'This browser won’t keep changes.':SAY[s.code]||'')}${s.pending&&s.code!=='local'?` ${s.pending} waiting.`:''}</span>${PREVIEW?'':'<button id="set">Sync settings</button>'}`;
+ if(smp)$('#clr').onclick=async()=>{const old=store.all().filter(a=>a.sample);await store.clearSamples();render();toast('Samples cleared',async()=>{for(const a of old)await store.put(a);render()})};if($('#set'))$('#set').onclick=settings}
+// on <owner>.github.io the data repository is assumed to be <owner>/flipside-data
+const OWNER=location.hostname.match(/^(.+)\.github\.io$/)?.[1]||'',HOME=OWNER&&OWNER+'/flipside-data',KEYURL='https://github.com/settings/personal-access-tokens/new?name=Flipside+phone&description=Lets+Flipside+save+albums&expires_in=none&contents=write'+(OWNER&&'&target_name='+OWNER);
+function settings(){page('Sync settings',store.connected()?`<p>Albums and photos are kept in ${esc(store.repo())}.</p><div class="row gap"><button class="hot" id="k-now">Sync now</button><button class="line" id="k-off">Disconnect this device</button></div>`:`<p>Keeps the collection in a private GitHub repository, so it survives a lost phone. It needs an <a href="${KEYURL}" target="_blank" rel="noopener">access key from GitHub</a>.</p><form id="k" class="gap"><label class="w">Repository<input id="k-repo" value="${esc(store.repo()||HOME)}" placeholder="owner/name" autocapitalize="off" autocomplete="off" required></label><label class="w">Access key<input id="k-key" type="password" autocomplete="off" required></label><p class="msg w" id="k-msg" role="status"></p><button class="hot w">Connect</button></form>`);
+ if(store.connected()){$('#k-now').onclick=()=>{closeSheet();store.sync()};$('#k-off').onclick=async()=>{await store.disconnect();closeSheet()}}
+ else $('#k').onsubmit=async e=>{e.preventDefault();$('#k-msg').textContent='Checking…';try{await store.connect($('#k-repo').value,$('#k-key').value);closeSheet();toast('Connected')}catch(x){$('#k-msg').textContent=SAY[x.code]||'That didn’t work.'}}}
+/* controls */
+$('#filt').onclick=()=>$('#filt').setAttribute('aria-expanded',$('.tools').classList.toggle('open'));
+$('#q').oninput=e=>{ui.q=e.target.value;shown=LIMIT;render()};
+for(const s of['fmt','view'])$('#'+s).onclick=e=>{const b=e.target.closest('button');if(b){ui[s]=b.dataset.v;shown=LIMIT;render()}};
+$('#sort').onchange=e=>{ui.sort=e.target.value;render()};$('#group').onchange=e=>{ui.group=e.target.value;render()};
+$('#turn').onclick=()=>{ui.backs=!ui.backs;document.body.classList.toggle('backs',ui.backs);$('#turn').setAttribute('aria-pressed',ui.backs);$('#turn').textContent=ui.backs?'Show fronts':'Show backs';keepUi()};
+$$('nav [data-list]').forEach(b=>b.onclick=()=>{ui.list=b.dataset.list;render();scrollTo(0,0)});$('#add').onclick=openAdd;$('#home').onclick=()=>{ui.view='crate';ui.list='own';ui.q=$('#q').value='';ui.fmt='';render()};
+let rw=innerWidth,rt;addEventListener('resize',()=>{if(innerWidth===rw)return;rw=innerWidth;clearTimeout(rt);rt=setTimeout(render,120)});
+const boot=async data=>{await store.start(()=>{render();if($('#album').open&&!sheet.open)route()},()=>foot());render();route();if(data?.draft)form(data.draft)};
+window.claude?.hot?.snapshot?.(()=>({draft:draft?.()||null}));
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+if(!PREVIEW&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
