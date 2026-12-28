@@ -224,7 +224,7 @@ async function splitYears(){if(!editing||dating||PREVIEW||!navigator.onLine)retu
  finally{dating=false}if(hit&&!sheet.open){render();if($('#album').open)route()}}
 const TAIL={none:'Not found',instrumental:'Instrumental'},tail=(a,t)=>TAIL[lookup.known(t,a.artist)]||'Lyrics';
 // Looks for each song's words while the album is open, one at a time, so the list can say which ones are missing
-let checking=0;async function checkSongs(a){const me=++checking,d=$('#album');if(PREVIEW||a.sample)return;
+let checking=0;async function checkSongs(a){const me=++checking,d=$('#album');if(PREVIEW||a.sample)return;await null; // the page is filled in just before it opens
  for(const t of a.tracks||[]){if(lookup.known(t,a.artist))continue;if(me!==checking||!d.open||!navigator.onLine)return;
   try{await lookup.lyrics(t,a.artist,a.title)}catch{return}if(me===checking&&d.open)d.querySelectorAll('[data-song]').forEach(b=>b.querySelector('i').textContent=tail(a,a.tracks[b.dataset.song]))}}
 // Goes to the artist's own page once that is certain, and to a Wikipedia search until then
