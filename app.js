@@ -107,10 +107,11 @@ function album(a){const d=$('#album');flood(d,a);
  if($('#a-got'))$('#a-got').onclick=async()=>{const n={...a,list:'own',added:Date.now()};await store.put(n);album(n);toast('Moved to the collection')};
  d.querySelectorAll('[data-song]').forEach(b=>b.onclick=()=>songPage(a,+b.dataset.song));
  d.querySelectorAll('[data-star]').forEach(b=>b.onclick=async()=>{const v=+b.dataset.star,n={...a,rating:a.rating===v?0:v};await store.put(n);album(n)})}
-let tt;function toast(m,undo){const t=$('#toast');t.textContent=m;if(undo){const b=document.createElement('button');b.textContent='Undo';b.onclick=()=>{t.className='';undo()};t.append(b)}($$('dialog').filter(d=>d.open).at(-1)||document.body).append(t);t.className='show';clearTimeout(tt);tt=setTimeout(()=>t.className='',6000)}
+// The message sits inside whichever screen is on top, and redrawing that screen takes it off the page, so it's held here and never looked up.
+const toastBox=$('#toast');let tt;function toast(m,undo){const t=toastBox;t.textContent=m;if(undo){const b=document.createElement('button');b.textContent='Undo';b.onclick=()=>{t.className='';undo()};t.append(b)}($$('dialog').filter(d=>d.open).at(-1)||document.body).append(t);t.className='show';clearTimeout(tt);tt=setTimeout(()=>t.className='',6000)}
 /* adding */
 const sheet=$('#sheet');let stopCam=null,job=0,leave=null;const camOff=()=>{job++;stopCam?.();stopCam=null};
-const closeSheet=()=>{camOff();draft=null;$('#toast').parentNode===sheet&&document.body.append($('#toast'));sheet.close()};
+const closeSheet=()=>{camOff();draft=null;if(toastBox.parentNode===sheet)document.body.append(toastBox);sheet.close()};
 // leave() is what Close does on the current page: the form asks first, picking covers goes back to the form
 sheet.oncancel=e=>{e.preventDefault();(leave||closeSheet)()};
 const page=(title,html,back)=>{camOff();leave=back||closeSheet;sheet.innerHTML=`<div class="head"><h2>${title}</h2><button class="line" id="s-close">Close</button></div>`+html;$('#s-close').onclick=()=>leave();if(!sheet.open)show(sheet);sheet.scrollTop=0};
@@ -170,7 +171,7 @@ function form(a,photos,touched){const isNew=!store.get(a.id),val=k=>esc(a[k]),op
  draft=()=>({...read(),_front:pics.front,_back:pics.back});
  const sure=on=>{$('#f-sure').hidden=!on;$('#f-save').hidden=on;$('#f-ask').hidden=true;$('#f-msg').textContent=on?`Delete ${a.title}? It will be removed from every phone.`:''};
  if(!isNew){$('#f-del').onclick=()=>{sure(true);$('#f-keep').focus()};$('#f-keep').onclick=()=>sure(false);
-  $('#f-gone').onclick=async()=>{const old=store.get(a.id);await store.del(a.id);closeSheet();shut();toast(`Deleted ${old.title}`,async()=>{await store.put(old);render()})}}
+  $('#f-gone').onclick=async()=>{const old=store.get(a.id);if(old)await store.del(a.id);closeSheet();shut();toast(`Deleted ${a.title}`,old&&(async()=>{await store.put(old);render()}))}}
  const sig=()=>JSON.stringify([read(),pics]),first=sig();$('#f-drop').onclick=closeSheet;$('#f-stay').onclick=()=>{$('#f-ask').hidden=true;$('#f-msg').textContent=''};
  const online=side=>{const d=draft();if(!d.title&&!d.artist){$('#f-msg').textContent='Fill in the title or artist first.';return}results(()=>lookup.title(d.title,d.artist),{},d,side)};$('#f-find').onclick=()=>online();
  // the iPhone's own photo menu can't be added to, so this comes first
