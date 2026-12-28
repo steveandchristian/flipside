@@ -81,6 +81,6 @@ dialog{--line:color-mix(in srgb,var(--ink) 20%,transparent);--soft:color-mix(in 
 .head{position:sticky;top:-22px;z-index:3;margin:-22px -20px 0;padding:22px 20px 10px;background:var(--bg)}
 /* Save stays in sight however far down the form is */
 .save{position:sticky;bottom:calc(-1*(24px + env(safe-area-inset-bottom,0px)));z-index:3;margin:0 -20px calc(-1*(24px + env(safe-area-inset-bottom,0px)));padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line)}.save .hot{width:100%;min-height:50px}.save .msg{margin:0 0 10px}.save .row{margin-bottom:10px}.save .row>*{flex:1}.row[hidden]{display:none}
-.danger{background:#c4161c;color:#fff}#f-del{margin-top:8px}.save .hot[hidden]{display:none}
+.danger{background:#c4161c;color:#fff}#f-del{margin-top:8px;color:light-dark(#c4161c,#ff8080);box-shadow:inset 0 0 0 1.5px currentColor}.save .hot[hidden]{display:none}
 #pick[open]{display:grid;gap:10px}#pick button{min-height:50px}.off{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.shot .swap{position:absolute;left:8px;right:8px;bottom:8px;min-height:46px;font-size:15px;padding:0 8px}
 @media(max-width:350px){nav{gap:6px}.lists button{padding:0 10px}}
