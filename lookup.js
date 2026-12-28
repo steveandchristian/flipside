@@ -13,7 +13,9 @@ async function get(path,tries=5){
 }
 const who=r=>(r['artist-credit']||[]).map(a=>(a.name||a.artist?.name||'')+(a.joinphrase||'')).join('');
 const kind=r=>/cd/i.test((r.media||[]).map(m=>m.format).join())?'CD':/vinyl/i.test((r.media||[]).map(m=>m.format).join())?'LP':'';
-const lite=r=>({mbid:r.id,title:r.title,artist:who(r),year:+(r.date||'').slice(0,4)||'',format:kind(r),country:r.country||'',barcode:r.barcode||'',label:r['label-info']?.[0]?.label?.name||'',catno:r['label-info']?.[0]?.['catalog-number']||'',thumbs:{front:CAA+r.id+'/front-250',back:CAA+r.id+'/back-250'}});
+const yr=d=>+(d||'').slice(0,4)||'';
+// A match's date is when that copy was pressed. The year the album first came out is kept apart, and stays blank when nobody knows it.
+const lite=r=>({mbid:r.id,title:r.title,artist:who(r),year:'',pressed:yr(r.date),format:kind(r),country:r.country||'',barcode:r.barcode||'',label:r['label-info']?.[0]?.label?.name||'',catno:r['label-info']?.[0]?.['catalog-number']||'',thumbs:{front:CAA+r.id+'/front-250',back:CAA+r.id+'/back-250'}});
 const APPLE='https://itunes.apple.com/';
 async function apple(path){const c=new AbortController,t=setTimeout(()=>c.abort(),12000);try{const r=await fetch(APPLE+path+'&country=US',{signal:c.signal});if(!r.ok)throw Error('apple '+r.status);return(await r.json()).results||[]}finally{clearTimeout(t)}}
 const songs=(l,id)=>l.filter(x=>x.wrapperType==='track'&&x.kind==='song'&&x.collectionId===id).sort((a,b)=>a.discNumber-b.discNumber||a.trackNumber-b.trackNumber).map(x=>x.trackName);
@@ -26,7 +28,12 @@ const q=s=>'"'+s.replace(/["\\]/g,' ')+'"';
 async function copy(u,tries=2){const c=new AbortController,t=setTimeout(()=>c.abort(),25000);try{const x=await fetch(u,{signal:c.signal});if(x.status===404)return'';if(!x.ok)throw 0;const b=await x.blob();
   return await new Promise((ok,no)=>{const o=URL.createObjectURL(b),i=new Image;i.onload=()=>{const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);URL.revokeObjectURL(o);ok(c.toDataURL('image/jpeg',.86))};i.onerror=no;i.src=o})}
  catch{return tries>1?copy(u,tries-1):null}finally{clearTimeout(t)}}
+// The year an album first came out: from its MusicBrainz release group, or Apple's date for the same title and artist.
+const plain=s=>String(s||'').toLowerCase().replace(/[([].*$/,'').replace(/^the /,'').replace(/[^\p{L}\p{N}]/gu,'');
+async function first(r,title,artist){const y=yr(r?.['release-group']?.['first-release-date']);if(y)return y;const p=yr(r?.date),l=fromApple(await apple('search?entity=album&limit=10&term='+encodeURIComponent((title+' '+artist).trim()))).filter(x=>x.year&&(!p||x.year<=p)&&plain(x.title)===plain(title)&&plain(x.artist)===plain(artist)).map(x=>x.year);return l.length?Math.min(...l):''}
 window.lookup={copy,
+ // for albums saved before the two years were kept apart
+ async years(a){const r=await get('release/'+encodeURIComponent(a.mbid)+'?inc=release-groups',2);return{pressed:yr(r.date),year:await first(r,a.title,a.artist)}},
  // the same code may be stored as 12 digits (UPC) or 13 with a leading zero (EAN)
  async barcode(c){return both(this.mbBarcode(c),apple('lookup?entity=song&upc='+c).then(l=>l.length||c.length!==13||c[0]!=='0'?l:apple('lookup?entity=song&upc='+c.slice(1))).then(fromApple))},
  async title(t,a){return both(this.mbTitle(t,a),apple('search?entity=album&limit=10&term='+encodeURIComponent((t+' '+a).trim())).then(fromApple))},
@@ -35,10 +42,10 @@ window.lookup={copy,
  async mbTitle(title,artist){return((await get('release/?limit=20&query='+encodeURIComponent([title&&'release:'+q(title),artist&&'artist:'+q(artist)].filter(Boolean).join(' AND ')))).releases||[]).map(lite)},
  async full(a){
   if(a.apple)return a.tracks.length?a:{...a,tracks:songs(await apple('lookup?entity=song&id='+a.apple),a.apple)};
-  const guess={...a,tracks:[],front:CAA+a.mbid+'/front-500',back:CAA+a.mbid+'/back-500'};let r;try{r=await get('release/'+encodeURIComponent(a.mbid)+'?inc=recordings+labels+artist-credits+genres+release-groups')}catch{return guess} // the covers may still answer when the details don't
+  const guess={...a,tracks:[],front:CAA+a.mbid+'/front-500',back:CAA+a.mbid+'/back-500'};let r;try{r=await get('release/'+encodeURIComponent(a.mbid)+'?inc=recordings+labels+artist-credits+genres+release-groups')}catch{return{...guess,year:await first({date:String(a.pressed||'')},a.title,a.artist).catch(()=>'')}} // the covers may still answer when the details don't
  
   const g=[...(r.genres||[]),...(r['release-group']?.genres||[])].sort((x,y)=>y.count-x.count)[0]?.name||'';
-  return{...a,...lite(r),format:kind(r)||a.format,genre:g&&g[0].toUpperCase()+g.slice(1),tracks:(r.media||[]).flatMap(m=>(m.tracks||[]).map(t=>t.title)),
+  return{...a,...lite(r),year:await first(r,r.title,who(r)).catch(()=>''),format:kind(r)||a.format,genre:g&&g[0].toUpperCase()+g.slice(1),tracks:(r.media||[]).flatMap(m=>(m.tracks||[]).map(t=>t.title)),
    front:r['cover-art-archive']?.front?CAA+r.id+'/front-500':'',back:r['cover-art-archive']?.back?CAA+r.id+'/back-500':''}}
 };
 }
