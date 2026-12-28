@@ -1,5 +1,6 @@
 {
 const NAME='Flipside'; // the one place to change the app's name, with the <title> and <h1> in index.html
+const show=d=>{d.showModal();d.focus()}; // focus the page itself, so Close isn't ringed as if selected
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt()};`);
 const PREVIEW=!!window.claude||/claude/.test(location.hostname);
 const ui={list:'own',fmt:'',view:'crate',sort:'artist',group:'',q:'',backs:false,at:''};
@@ -81,8 +82,18 @@ $('#main').onclick=e=>{const b=e.target.closest('[data-id]');if(b&&!b.dataset.cr
 // From the Home Screen the address stays put: iPhones ask for the camera again whenever it changes.
 const ICON=navigator.standalone===true;let iconAt='';
 const open=id=>{if(ICON){iconAt=id;route()}else location.hash='album-'+id};
-const route=()=>{const id=ICON?iconAt:location.hash.match(/^#album-(.+)$/)?.[1],a=id&&store.get(id),d=$('#album');if(a){album(a);if(!d.open)d.showModal();d.scrollTop=0}else if(d.open)d.close()};
+const route=()=>{const id=ICON?iconAt:location.hash.match(/^#album-(.+)$/)?.[1],a=id&&store.get(id),d=$('#album');if(a){album(a);if(!d.open)show(d);d.scrollTop=0}else if(d.open)d.close()};
 const shut=()=>{if(ICON)iconAt='';else history.replaceState(null,'',location.pathname+location.search+'#');route();render()};
+// Swiping right goes back, like the rest of the iPhone. Up and down still scrolls: the browser takes those drags.
+{const d=$('#album');let g=null,moved=false;const rest=()=>{d.style.transition='transform .2s ease-out';d.style.transform=''};
+ d.onpointerdown=e=>{moved=false;g=null;if(e.pointerType==='mouse'||!e.isPrimary)return;if(!ICON&&e.clientX<28)return; // Safari has its own swipe at the edge
+  g={x:e.clientX,y:e.clientY,t:e.timeStamp,on:false}};
+ d.onpointermove=e=>{if(!g||!e.isPrimary)return;const x=e.clientX-g.x,y=e.clientY-g.y;if(!g.on){if(Math.abs(x)<12&&Math.abs(y)<12)return;if(x<Math.abs(y)*1.4){g=null;return}g.on=moved=true;d.setPointerCapture(e.pointerId);d.style.transition='none'}d.style.transform=`translateX(${Math.max(0,x)}px)`};
+ d.onpointerup=e=>{if(!g?.on){g=null;return}const x=e.clientX-g.x,fast=x/(e.timeStamp-g.t)>.45&&x>45;g=null;if(x<innerWidth*.3&&!fast)return rest();
+  d.style.transition='transform .18s ease-out';d.style.transform='translateX(100%)';setTimeout(()=>{shut();d.style.transition='none';d.style.transform=''},180)};
+ d.addEventListener('touchmove',e=>{if(g?.on&&e.cancelable)e.preventDefault()},{passive:false});
+ d.onpointercancel=()=>{if(g?.on)rest();g=null};
+ d.addEventListener('click',e=>{if(moved){moved=false;e.stopPropagation();e.preventDefault()}},true)}
 $('#album').oncancel=e=>{e.preventDefault();shut()};addEventListener('hashchange',route);
 function album(a){const d=$('#album');flood(d,a);
  const facts=[['List',a.list==='want'?'Wishlist':''],['Format',FMT[a.format]],['Year',a.year],['Genre',a.genre],['Label',a.label],['Catalog no.',a.catno],['Barcode',a.barcode],['Condition',a.condition],['Where it lives',a.place],['Loaned to',a.loan],['Tags',(a.tags||[]).join(', ')]].filter(f=>f[1]);
@@ -101,7 +112,7 @@ const sheet=$('#sheet');let stopCam=null,job=0,leave=null;const camOff=()=>{job+
 const closeSheet=()=>{camOff();draft=null;$('#toast').parentNode===sheet&&document.body.append($('#toast'));sheet.close()};
 // leave() is what Close does on the current page: the form asks first, picking covers goes back to the form
 sheet.oncancel=e=>{e.preventDefault();(leave||closeSheet)()};
-const page=(title,html,back)=>{camOff();leave=back||closeSheet;sheet.innerHTML=`<div class="head"><h2>${title}</h2><button class="line" id="s-close">Close</button></div>`+html;$('#s-close').onclick=()=>leave();if(!sheet.open)sheet.showModal();sheet.scrollTop=0};
+const page=(title,html,back)=>{camOff();leave=back||closeSheet;sheet.innerHTML=`<div class="head"><h2>${title}</h2><button class="line" id="s-close">Close</button></div>`+html;$('#s-close').onclick=()=>leave();if(!sheet.open)show(sheet);sheet.scrollTop=0};
 const blank=()=>({id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:'',artist:'',format:'LP',year:'',genre:'',label:'',catno:'',barcode:'',condition:'',place:'',tags:[],loan:'',notes:'',tracks:[],rating:0,list:ui.list==='want'?'want':'own',added:Date.now()});
 const ico=p=>`<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" aria-hidden="true">${p}</svg>`;
 function openAdd(){page('Add an album',`<div class="ways"><button id="w-scan">${ico('<path d="M10 14v36M19 14v36M30 14v36M40 14v36M54 14v36"/><path d="M24 14v36M47 14v36" stroke-width="3"/>')}<b>Scan the barcode</b><span>Details and both covers fill themselves in</span></button><button id="w-photo">${ico('<path d="M8 19h12l5-8h14l5 8h12v33H8z"/><circle cx="32" cy="34" r="10"/>')}<b>Photograph the sleeve</b><span>Front and back, for records with no barcode</span></button><button id="w-title">${ico('<circle cx="28" cy="28" r="17"/><path d="M40 40l15 15"/>')}<b>Find by title</b><span>Pick the right pressing from a list</span></button><button id="w-hand">${ico('<path d="M12 52l4-14 28-28 10 10-28 28z"/>')}<b>Type it in</b><span>For anything the database has missed</span></button></div>`);
@@ -163,7 +174,7 @@ function form(a,photos,touched){const isNew=!store.get(a.id),val=k=>esc(a[k]),op
  const online=side=>{const d=draft();if(!d.title&&!d.artist){$('#f-msg').textContent='Fill in the title or artist first.';return}results(()=>lookup.title(d.title,d.artist),{},d,side)};$('#f-find').onclick=()=>online();
  // the iPhone's own photo menu can't be added to, so this comes first
  const choose=(s,swap,photo)=>{const d=$('#pick');d.innerHTML=`<h2>${swap?'Replace':'Add'} the ${s} cover</h2><button class="hot" id="p-web">Find online</button><button class="line" id="p-photo">Take or choose a photo</button><button id="p-no">Cancel</button>`;d.onclick=e=>{if(e.target===d)d.close()};
-  $('#p-no').onclick=()=>d.close();$('#p-web').onclick=()=>{d.close();online(s)};$('#p-photo').onclick=()=>{d.close();photo()};d.showModal()};
+  $('#p-no').onclick=()=>d.close();$('#p-web').onclick=()=>{d.close();online(s)};$('#p-photo').onclick=()=>{d.close();photo()};show(d)};
  const shot=s=>{const e=sheet.querySelector(`[data-s=${s}]`),src=pics[s]||(has(a,s)?art(a,s):'');e.innerHTML=(src?`<img src="${esc(src)}" alt="${s} cover">`:`<span class="empty">${s==='front'?'Front':'Back'} cover</span>`)+`<button type="button" class="hot swap" id="f-swap-${s}">${src?'Replace':'Add cover'}</button><input class="off" id="f-${s}" type="file" accept="image/*" tabindex="-1" aria-label="${s} cover photo">`;
   e.querySelector('.swap').onclick=()=>choose(s,!!src,()=>e.querySelector('input').click());
   e.querySelector('input').onchange=async v=>{const f=v.target.files[0];if(!f)return;try{const r=await straighten(f,s+' cover');if(r){pics[s]=r;shot(s)}}catch{$('#f-msg').textContent='That photo couldn’t be opened. Try taking a new one.'}v.target.value=''}};shot('front');shot('back');

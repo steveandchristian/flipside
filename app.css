@@ -84,3 +84,4 @@ dialog{--line:color-mix(in srgb,var(--ink) 20%,transparent);--soft:color-mix(in 
 .danger{background:#c4161c;color:#fff}#f-del{margin-top:8px;color:light-dark(#c4161c,#ff8080);box-shadow:inset 0 0 0 1.5px currentColor}.save .hot[hidden]{display:none}
 #pick[open]{display:grid;gap:10px}#pick button{min-height:50px}.off{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.shot .swap{position:absolute;left:8px;right:8px;bottom:8px;min-height:46px;font-size:15px;padding:0 8px}
 @media(max-width:350px){nav{gap:6px}.lists button{padding:0 10px}}
+dialog:focus,dialog:focus-visible{outline:none}

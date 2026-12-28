@@ -46,7 +46,7 @@ window.straighten=async(file,name)=>{
   b.onpointermove=e=>{if(b.hasPointerCapture(e.pointerId)){const r=c.getBoundingClientRect();move((e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H)}};
   b.onkeydown=e=>{const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(k){e.preventDefault();move(P[i][0]+k[0]*W/150,P[i][1]+k[1]*W/150)}};return b});
  function paint(){const l=P.map(p=>p.join()).join(' ');svg.querySelector('polygon').setAttribute('points',l);svg.querySelector('path').setAttribute('d',`M0 0H${W}V${H}H0zM${l.replace(/ /g,'L')}z`);hs.forEach((b,i)=>{b.style.left=P[i][0]/W*100+'%';b.style.top=P[i][1]/H*100+'%'})}
- paint();d.showModal();
+ paint();d.showModal();d.focus();
  return new Promise(ok=>{const end=v=>{d.oncancel=null;d.close();d.innerHTML='';ok(v)};d.oncancel=e=>{e.preventDefault();end(null)};
   d.querySelector('#crop-no').onclick=()=>end(null);
   d.querySelector('#crop-all').onclick=()=>{const n=Math.min(1,1000/Math.max(W,H)),o=draw(c,W,H,Math.max(W,H)*n);end(o.toDataURL('image/jpeg',.84))};
