@@ -66,16 +66,20 @@ function crate(l){
  const go=i=>li[Math.max(0,Math.min(li.length-1,i))].scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
  function show(i){if(i===at)return;li[at]?.classList.remove('on','over');at=i;const a=l[i];current=a.id;ui.at=a.id;keepUi();li[i].classList.add('on');flood(document.documentElement,a);
   now.innerHTML=`<h2>${esc(a.title)}</h2><p>${esc([a.artist,a.year,FMT[a.format]].filter(Boolean).join(', '))}</p><div class="row"><button class="line" id="prev" aria-label="Previous album">←</button><button class="line" id="crate-flip">Turn over</button><button class="hot" id="crate-open">Open</button><button class="line" id="next" aria-label="Next album">→</button></div>`;
-  $('#crate-flip').onclick=()=>li[i].classList.toggle('over');$('#crate-open').onclick=()=>open(a.id);$('#prev').onclick=()=>go(at-1);$('#next').onclick=()=>go(at+1)}
+  }
+ // one listener on the panel, because measuring in fit() rebuilds its buttons
+ now.onclick=e=>{const b=e.target.closest('button')?.id;if(b==='crate-flip')li[at].classList.toggle('over');else if(b==='crate-open')open(l[at].id);else if(b==='prev')go(at-1);else if(b==='next')go(at+1)}
  const place=()=>{tick=0;const w=li[0].offsetWidth,x=ul.scrollLeft/w;li.forEach((e,i)=>{const d=i-x;if(Math.abs(d)<5){const c=Math.max(-1.6,Math.min(1.6,d));e.style.setProperty('--d',c.toFixed(3));e.style.setProperty('--a',Math.abs(c).toFixed(3));e.style.setProperty('--z',Math.round(Math.abs(d)*4))}});show(Math.max(0,Math.min(li.length-1,Math.round(x))))};
  ul.onscroll=()=>{tick||=requestAnimationFrame(place)};ul.onkeydown=e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();go(at+k)}};
  ul.onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=li.indexOf(b.parentNode);i===at?open(l[i].id):go(i)};
  letters(l);fit();const start=l.findIndex(a=>a.id===ui.at);ul.scrollLeft=(start<0?Math.min(2,l.length-1):start)*li[0].offsetWidth;place();onScroll=()=>{fit();ul.scrollLeft=at*li[0].offsetWidth;place()}}
 $('#main').onclick=e=>{const b=e.target.closest('[data-id]');if(b&&!b.dataset.crate)open(b.dataset.id)};
 /* one album */
-const open=id=>{location.hash='album-'+id};
-const route=()=>{const id=location.hash.match(/^#album-(.+)$/)?.[1],a=id&&store.get(id),d=$('#album');if(a){album(a);if(!d.open)d.showModal();d.scrollTop=0}else if(d.open)d.close()};
-const shut=()=>{history.replaceState(null,'',location.pathname+location.search+'#');route();render()};
+// From the Home Screen the address stays put: iPhones ask for the camera again whenever it changes.
+const ICON=navigator.standalone===true;let iconAt='';
+const open=id=>{if(ICON){iconAt=id;route()}else location.hash='album-'+id};
+const route=()=>{const id=ICON?iconAt:location.hash.match(/^#album-(.+)$/)?.[1],a=id&&store.get(id),d=$('#album');if(a){album(a);if(!d.open)d.showModal();d.scrollTop=0}else if(d.open)d.close()};
+const shut=()=>{if(ICON)iconAt='';else history.replaceState(null,'',location.pathname+location.search+'#');route();render()};
 $('#album').oncancel=e=>{e.preventDefault();shut()};addEventListener('hashchange',route);
 function album(a){const d=$('#album');flood(d,a);
  const facts=[['Format',FMT[a.format]],['Year',a.year],['Genre',a.genre],['Label',a.label],['Catalog no.',a.catno],['Barcode',a.barcode],['Condition',a.condition],['Where it lives',a.place],['Loaned to',a.loan],['Tags',(a.tags||[]).join(', ')]].filter(f=>f[1]);
@@ -99,9 +103,13 @@ const blank=()=>({id:'a'+Date.now().toString(36)+Math.random().toString(36).slic
 const ico=p=>`<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" aria-hidden="true">${p}</svg>`;
 function openAdd(){page('Add an album',`<div class="ways"><button id="w-scan">${ico('<path d="M10 14v36M19 14v36M30 14v36M40 14v36M54 14v36"/><path d="M24 14v36M47 14v36" stroke-width="3"/>')}<b>Scan the barcode</b><span>Details and both covers fill themselves in</span></button><button id="w-photo">${ico('<path d="M8 19h12l5-8h14l5 8h12v33H8z"/><circle cx="32" cy="34" r="10"/>')}<b>Photograph the sleeve</b><span>Front and back, for records with no barcode</span></button><button id="w-title">${ico('<circle cx="28" cy="28" r="17"/><path d="M40 40l15 15"/>')}<b>Find by title</b><span>Pick the right pressing from a list</span></button><button id="w-hand">${ico('<path d="M12 52l4-14 28-28 10 10-28 28z"/>')}<b>Type it in</b><span>For anything the database has missed</span></button></div>`);
  $('#w-scan').onclick=scanPage;$('#w-photo').onclick=()=>form(blank(),1);$('#w-title').onclick=()=>titlePage();$('#w-hand').onclick=()=>form(blank())}
+// says what stopped the camera and how to fix it; the error name helps when someone reports it
+const IOS=/iPhone|iPad/.test(navigator.userAgent)||/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1;
+const camHelp=n=>({NotAllowedError:PREVIEW?'The live camera is blocked in this preview.':IOS?'<b>The camera is turned off for Flipside.</b> On the iPhone, open Settings, Apps, Safari, Camera and choose Ask. Then swipe Flipside closed, open it again and tap Allow when it asks.':'<b>The camera is turned off for Flipside.</b> Allow it in the browser’s settings for this site, then try again.',
+ NotFoundError:'<b>No camera was found on this device.</b>',NotReadableError:'<b>Something else is using the camera.</b> Close other camera apps, then try again.',AbortError:'<b>The camera stopped before it could start.</b> Close Flipside, open it and try again.'}[n]||'<b>The live camera didn’t start.</b> Close Flipside, open it and try again.')+` You can also take a photo of the barcode or type the number.${n?` <small>(${esc(n)})</small>`:''}`;
 function scanPage(){page('Scan the barcode',`<div class="cam" hidden><video playsinline muted></video></div><p class="msg" id="scan-msg" role="status">Starting the camera…</p><div class="row"><label class="file line">Use a photo of the barcode<input id="scan-file" type="file" accept="image/*"></label></div><form id="scan-form" class="gap"><label class="w">Or type the number under the bars<input id="scan-num" inputmode="numeric" autocomplete="off"></label><button class="hot w">Look it up</button></form>`);
  const me=job,msg=$('#scan-msg');
- (async()=>{try{if(!navigator.mediaDevices)throw 0;const box=sheet.querySelector('.cam');box.hidden=false;const stop=await scan.live(box.querySelector('video'),c=>{navigator.vibrate?.(60);codeFound(c)});if(me!==job)return stop();stopCam=stop;msg.textContent='Hold the barcode inside the frame.'}catch{if(me===job){sheet.querySelector('.cam').hidden=true;msg.textContent='The live camera isn’t available here. Take a photo of the barcode, or type the number.'}}})();
+ (async()=>{try{if(!navigator.mediaDevices)throw 0;const box=sheet.querySelector('.cam');box.hidden=false;const stop=await scan.live(box.querySelector('video'),c=>{navigator.vibrate?.(60);codeFound(c)});if(me!==job)return stop();stopCam=stop;msg.textContent='Hold the barcode inside the frame.'}catch(e){if(me===job){sheet.querySelector('.cam').hidden=true;msg.innerHTML=camHelp(e?.name)+'<br><button class="hot gap" id="scan-again">Try the camera again</button>';$('#scan-again').onclick=scanPage}}})();
  $('#scan-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;msg.textContent='Reading the photo…';let c=null;try{c=await scan.file(f)}catch{}if(me!==job)return;c?codeFound(c):msg.textContent='No barcode found in that photo. Fill the frame with the bars and avoid glare, or type the number.';e.target.value=''};
  $('#scan-form').onsubmit=e=>{e.preventDefault();const c=scan.good($('#scan-num').value.replace(/\D/g,''));c?codeFound(c):msg.textContent='That number has a digit missing or wrong. It should be 12 or 13 digits.'}}
 const strip=c=>String(c||'').replace(/\D/g,'').replace(/^0+/,'');
